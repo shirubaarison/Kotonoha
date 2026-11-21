@@ -1,0 +1,7 @@
+# Copy to terraform.tfvars and pick a globally unique bucket name
+bucket_name           = "kotonoha-tts-prod-change-me"
+aws_region            = "us-east-1"
+tts_prefix            = "tts/v1"
+iam_user_name         = "kotonoha-tts-app"
+create_iam_access_key = true
+expiration_days       = 365
