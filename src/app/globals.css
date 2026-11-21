@@ -1,0 +1,515 @@
+@import "tailwindcss";
+
+:root {
+  /* Raw Washi (和紙) Light & Sumi-ink (墨) Dark color tokens */
+  --bg-light: #faf5e8;
+  --bg-dark: #15120f;
+  --surface-light: #fffdf8;
+  --surface-dark: #1f1b17;
+  --surface-muted-light: #f4ecda;
+  --surface-muted-dark: #2b251f;
+  --border-light: #e5dac2;
+  --border-dark: #3a322a;
+  --text-light: #221d17;
+  --text-dark: #f4eee1;
+  --text-muted-light: #6e6354;
+  --text-muted-dark: #b3a796;
+
+  /* Shu-iro (朱色) — Torii Vermilion */
+  --brand-light: #c6362c;
+  --brand-dark: #e65a4f;
+  --brand-soft-light: #faeae6;
+  --brand-soft-dark: #381e1b;
+  --brand-text-light: #fffdf8;
+  --brand-text-dark: #fffdf8;
+
+  /* Warm Sun / Gold / Indigo accents */
+  --sun-light: #e4633f;
+  --sun-dark: #f0805c;
+  --gold-light: #c4933f;
+  --gold-dark: #ddb05d;
+  --indigo-light: #2f4f7f;
+  --indigo-dark: #7ba0d4;
+
+  /* Diff tokens: Beni (紅) & Matcha (抹茶) */
+  --del-bg-light: #fceae8;
+  --del-bg-dark: #361a18;
+  --del-text-light: #b42318;
+  --del-text-dark: #ff8e85;
+  --ins-bg-light: #e7f4ec;
+  --ins-bg-dark: #173023;
+  --ins-text-light: #246a47;
+  --ins-text-dark: #6ed49c;
+
+  /* Ambient glow, shadows & scrollbar tokens */
+  --bg-glow-light: rgba(228, 165, 63, 0.14);
+  --bg-glow-dark: rgba(221, 176, 93, 0.08);
+  --card-shadow-light: rgba(34, 29, 23, 0.04);
+  --card-shadow-dark: rgba(0, 0, 0, 0.28);
+  --card-shadow-hover-light: rgba(34, 29, 23, 0.08);
+  --card-shadow-hover-dark: rgba(0, 0, 0, 0.42);
+  --scrollbar-thumb-light: #bfb39c;
+  --scrollbar-thumb-dark: #584e43;
+  --scrollbar-track-light: #f4ecda;
+  --scrollbar-track-dark: #1b1714;
+
+  /* Active semantic tokens (fallback for browsers without light-dark()) */
+  --bg: var(--bg-light);
+  --surface: var(--surface-light);
+  --surface-muted: var(--surface-muted-light);
+  --border: var(--border-light);
+  --text: var(--text-light);
+  --text-muted: var(--text-muted-light);
+  --brand: var(--brand-light);
+  --brand-soft: var(--brand-soft-light);
+  --brand-text: var(--brand-text-light);
+  --sun: var(--sun-light);
+  --gold: var(--gold-light);
+  --indigo: var(--indigo-light);
+  --del-bg: var(--del-bg-light);
+  --del-text: var(--del-text-light);
+  --ins-bg: var(--ins-bg-light);
+  --ins-text: var(--ins-text-light);
+  --bg-glow: var(--bg-glow-light);
+  --card-shadow: var(--card-shadow-light);
+  --card-shadow-hover: var(--card-shadow-hover-light);
+  --scrollbar-thumb: var(--scrollbar-thumb-light);
+  --scrollbar-track: var(--scrollbar-track-light);
+
+  @media (prefers-color-scheme: dark) {
+    --bg: var(--bg-dark);
+    --surface: var(--surface-dark);
+    --surface-muted: var(--surface-muted-dark);
+    --border: var(--border-dark);
+    --text: var(--text-dark);
+    --text-muted: var(--text-muted-dark);
+    --brand: var(--brand-dark);
+    --brand-soft: var(--brand-soft-dark);
+    --brand-text: var(--brand-text-dark);
+    --sun: var(--sun-dark);
+    --gold: var(--gold-dark);
+    --indigo: var(--indigo-dark);
+    --del-bg: var(--del-bg-dark);
+    --del-text: var(--del-text-dark);
+    --ins-bg: var(--ins-bg-dark);
+    --ins-text: var(--ins-text-dark);
+    --bg-glow: var(--bg-glow-dark);
+    --card-shadow: var(--card-shadow-dark);
+    --card-shadow-hover: var(--card-shadow-hover-dark);
+    --scrollbar-thumb: var(--scrollbar-thumb-dark);
+    --scrollbar-track: var(--scrollbar-track-dark);
+  }
+
+  @supports (color: light-dark(white, black)) {
+    --bg: light-dark(var(--bg-light), var(--bg-dark));
+    --surface: light-dark(var(--surface-light), var(--surface-dark));
+    --surface-muted: light-dark(var(--surface-muted-light), var(--surface-muted-dark));
+    --border: light-dark(var(--border-light), var(--border-dark));
+    --text: light-dark(var(--text-light), var(--text-dark));
+    --text-muted: light-dark(var(--text-muted-light), var(--text-muted-dark));
+    --brand: light-dark(var(--brand-light), var(--brand-dark));
+    --brand-soft: light-dark(var(--brand-soft-light), var(--brand-soft-dark));
+    --brand-text: light-dark(var(--brand-text-light), var(--brand-text-dark));
+    --sun: light-dark(var(--sun-light), var(--sun-dark));
+    --gold: light-dark(var(--gold-light), var(--gold-dark));
+    --indigo: light-dark(var(--indigo-light), var(--indigo-dark));
+    --del-bg: light-dark(var(--del-bg-light), var(--del-bg-dark));
+    --del-text: light-dark(var(--del-text-light), var(--del-text-dark));
+    --ins-bg: light-dark(var(--ins-bg-light), var(--ins-bg-dark));
+    --ins-text: light-dark(var(--ins-text-light), var(--ins-text-dark));
+    --bg-glow: light-dark(var(--bg-glow-light), var(--bg-glow-dark));
+    --card-shadow: light-dark(var(--card-shadow-light), var(--card-shadow-dark));
+    --card-shadow-hover: light-dark(var(--card-shadow-hover-light), var(--card-shadow-hover-dark));
+    --scrollbar-thumb: light-dark(var(--scrollbar-thumb-light), var(--scrollbar-thumb-dark));
+    --scrollbar-track: light-dark(var(--scrollbar-track-light), var(--scrollbar-track-dark));
+  }
+
+  /* Follow system preference by default; map <meta name="color-scheme"> override back to CSS */
+  color-scheme: light dark;
+
+  &:has(> head > meta[name="color-scheme"][content="dark"]) {
+    color-scheme: dark;
+  }
+  &:has(> head > meta[name="color-scheme"][content="light"]) {
+    color-scheme: light;
+  }
+
+  accent-color: var(--brand);
+  scrollbar-color: var(--scrollbar-thumb) var(--scrollbar-track);
+  --target-size: 24px;
+}
+
+/* Pure-CSS branching for two-state sidebar theme toggle (follows system + meta override) */
+.theme-option-to-light {
+  display: none;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not(:has(> head > meta[name="color-scheme"][content="light"])) .theme-option-to-dark {
+    display: none;
+  }
+  :root:not(:has(> head > meta[name="color-scheme"][content="light"])) .theme-option-to-light {
+    display: inline-flex;
+  }
+}
+
+:root:has(> head > meta[name="color-scheme"][content="dark"]) .theme-option-to-dark {
+  display: none;
+}
+:root:has(> head > meta[name="color-scheme"][content="dark"]) .theme-option-to-light {
+  display: inline-flex;
+}
+
+@media (pointer: coarse) {
+  :root {
+    --target-size: 44px;
+  }
+}
+
+html {
+  scroll-padding-top: calc(4.25rem + env(safe-area-inset-top, 0px));
+  scroll-padding-bottom: calc(5rem + env(safe-area-inset-bottom, 0px));
+}
+
+html,
+body {
+  background-color: var(--bg);
+  color: var(--text);
+  font-family:
+    "Hiragino Kaku Gothic ProN",
+    "Yu Gothic",
+    "Noto Sans JP",
+    system-ui,
+    -apple-system,
+    sans-serif;
+  -webkit-font-smoothing: antialiased;
+  overflow-wrap: break-word;
+  background-image: radial-gradient(
+    circle at 88% 0%,
+    var(--bg-glow) 0%,
+    transparent 45%
+  );
+  background-repeat: no-repeat;
+}
+
+img,
+video {
+  max-inline-size: 100%;
+}
+
+:where(a, code) {
+  overflow-wrap: anywhere;
+}
+
+h1,
+h2,
+h3 {
+  text-wrap: balance;
+}
+
+p,
+li {
+  text-wrap: pretty;
+}
+
+/* WCAG 2.5.8 / 2.5.5 touch-friendly minimum target sizes */
+:where(
+  button,
+  select,
+  textarea,
+  input:not([type="checkbox"], [type="radio"]),
+  [role="button"],
+  nav a,
+  label:has(input[type="checkbox"], input[type="radio"])
+) {
+  min-block-size: var(--target-size);
+}
+
+/* Prevent iOS Safari auto-zoom on form field focus */
+@media (pointer: coarse) {
+  :where(input, textarea, select) {
+    font-size: 16px;
+  }
+}
+
+.mobile-bottom-nav {
+  padding-bottom: max(0.5rem, env(safe-area-inset-bottom, 0px));
+  padding-left: max(0.25rem, env(safe-area-inset-left, 0px));
+  padding-right: max(0.25rem, env(safe-area-inset-right, 0px));
+}
+
+.safe-top-header {
+  padding-top: env(safe-area-inset-top, 0px);
+}
+
+.font-jp-serif {
+  font-family:
+    "Hiragino Mincho ProN",
+    "Yu Mincho",
+    "Noto Serif JP",
+    "Georgia",
+    serif;
+}
+
+/* Auto-growing textareas with stable horizontal width and progressive fallback */
+.auto-grow-textarea {
+  field-sizing: content;
+  height: auto;
+  width: 100%;
+  min-block-size: 5lh;
+  max-block-size: 18lh;
+}
+
+.auto-grow-textarea-sm {
+  field-sizing: content;
+  height: auto;
+  width: 100%;
+  min-block-size: 2.5lh;
+  max-block-size: 8lh;
+}
+
+ruby rt {
+  font-size: 0.62em;
+  color: var(--text-muted);
+  font-weight: 400;
+}
+
+.washi-card {
+  background-color: var(--surface);
+  border: 1px solid var(--border);
+  box-shadow: 0 1px 2px var(--card-shadow);
+}
+
+.washi-card-interactive {
+  transition:
+    transform 0.22s cubic-bezier(0.22, 1, 0.36, 1),
+    box-shadow 0.22s cubic-bezier(0.22, 1, 0.36, 1),
+    border-color 0.22s ease;
+}
+
+.washi-card-interactive:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 8px 22px var(--card-shadow-hover);
+  border-color: color-mix(in srgb, var(--brand) 35%, var(--border));
+}
+
+.washi-card-interactive img {
+  transition: transform 0.45s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.washi-card-interactive:hover img {
+  transform: scale(1.035);
+}
+
+/* Tactile button micro-press */
+button:not(:disabled) {
+  transition:
+    background-color 0.16s ease,
+    border-color 0.16s ease,
+    color 0.16s ease,
+    opacity 0.16s ease,
+    transform 0.12s ease;
+}
+
+button:active:not(:disabled) {
+  transform: scale(0.975);
+}
+
+/* Smooth @starting-style entry animations */
+.animate-fade-up {
+  opacity: 1;
+  translate: 0 0;
+  transition:
+    opacity 0.28s cubic-bezier(0.22, 1, 0.36, 1),
+    translate 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@starting-style {
+  .animate-fade-up {
+    opacity: 0;
+    translate: 0 10px;
+  }
+}
+
+.animate-pop-in {
+  opacity: 1;
+  scale: 1;
+  transition:
+    opacity 0.18s ease-out,
+    scale 0.18s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@starting-style {
+  .animate-pop-in {
+    opacity: 0;
+    scale: 0.94;
+  }
+}
+
+.animate-drawer-slide {
+  translate: 0 0;
+  transition: translate 0.24s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@starting-style {
+  .animate-drawer-slide {
+    translate: -100% 0;
+  }
+}
+
+.animate-backdrop-fade {
+  opacity: 1;
+  transition: opacity 0.22s ease-out;
+}
+
+@starting-style {
+  .animate-backdrop-fade {
+    opacity: 0;
+  }
+}
+
+/* Hanko (判子) ink stamp landing animation */
+@keyframes hanko-stamp-land {
+  0% {
+    opacity: 0;
+    transform: scale(1.45) rotate(-12deg);
+  }
+  70% {
+    opacity: 1;
+    transform: scale(0.95) rotate(-2deg);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1) rotate(-3deg);
+  }
+}
+
+.hanko-seal {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 1.5px solid var(--brand);
+  color: var(--brand);
+  border-radius: 3px;
+  font-family: "Hiragino Mincho ProN", "Yu Mincho", "Noto Serif JP", serif;
+  font-weight: 700;
+  line-height: 1;
+  transform: rotate(-3deg);
+  user-select: none;
+  animation: hanko-stamp-land 0.26s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+/* Non-modal Tutor Chat <dialog> drawer — scope display strictly to [open] */
+dialog.tutor-drawer[open] {
+  display: flex;
+}
+
+/* Collapsed sidebar AI Credits hovercard (Interest Invokers + CSS Anchor Positioning) */
+[interestfor] {
+  --interest-delay-start: 0.15s;
+  interest-delay-start: var(--interest-delay-start);
+  --interest-delay-end: 0.15s;
+  interest-delay-end: var(--interest-delay-end);
+}
+
+[popover].credits-hovercard {
+  opacity: 0;
+  transform: translateX(-6px) scale(0.97);
+  transform-origin: left bottom;
+}
+
+[popover].credits-hovercard:is(:popover-open, .\:popover-open) {
+  opacity: 1;
+  transform: translateX(0) scale(1);
+}
+
+@starting-style {
+  [popover].credits-hovercard:is(:popover-open, .\:popover-open) {
+    opacity: 0;
+    transform: translateX(-6px) scale(0.97);
+  }
+}
+
+@supports (position-area: inline-end) {
+  [popover].credits-hovercard {
+    inset: auto;
+    margin: 0;
+    margin-inline-start: 0.5rem;
+    position-area: inline-end span-block-start;
+    position-try-fallbacks: flip-block, flip-inline, flip-block flip-inline;
+  }
+}
+
+@supports not (position-area: inline-end) {
+  [popover].credits-hovercard {
+    position: fixed;
+    inset: auto auto 4.75rem 4.75rem;
+    margin: 0;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  [popover].credits-hovercard {
+    transition:
+      opacity,
+      transform,
+      display,
+      overlay;
+    transition-duration: 0.2s;
+    transition-behavior: allow-discrete;
+  }
+}
+
+/* Progressive-enhancement scroll reveal for landing page sections */
+@media (prefers-reduced-motion: no-preference) {
+  @supports ((animation-timeline: view()) and (animation-range: entry)) {
+    @keyframes landing-rise {
+      from {
+        opacity: 0;
+        transform: translateY(18px);
+      }
+      to {
+        opacity: 1;
+        transform: translateY(0);
+      }
+    }
+
+    .landing-reveal {
+      animation: landing-rise auto linear both;
+      animation-timeline: view();
+      animation-range: entry 0% entry 35%;
+    }
+  }
+}
+
+/* Respect user preference for reduced motion */
+@media (prefers-reduced-motion: reduce) {
+  .animate-fade-up,
+  .animate-pop-in,
+  .animate-drawer-slide,
+  .animate-backdrop-fade {
+    translate: none;
+    scale: none;
+    transition-duration: 0.08s;
+  }
+
+  @starting-style {
+    .animate-fade-up,
+    .animate-drawer-slide {
+      translate: none;
+    }
+    .animate-pop-in {
+      scale: none;
+    }
+  }
+
+  .washi-card-interactive:hover,
+  .washi-card-interactive:hover img,
+  button:active:not(:disabled) {
+    transform: none;
+  }
+
+  .hanko-seal {
+    animation: none;
+  }
+}
