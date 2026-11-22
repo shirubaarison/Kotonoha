@@ -7,6 +7,8 @@ import { getCurrentUser, isUnauthorizedError } from "@/lib/auth";
 import { runRoleplayTurn } from "@/lib/gemini";
 import { awardXp } from "@/lib/progress";
 import { resolveRoleplayPartnerVoice } from "@/lib/scenarios";
+import { enforceUserRateLimit } from "@/lib/rate-limit";
+import { safeErrorMessage } from "@/lib/security";
 import { prewarmTtsBatch } from "@/lib/tts";
 import {
   creditLimitErrorResponse,
@@ -15,12 +17,21 @@ import {
 
 const RequestSchema = z.object({
   sessionId: z.string().uuid(),
-  message: z.string().trim().min(1, "Type your reply first."),
+  message: z.string().trim().min(1, "Type your reply first.").max(1000),
 });
 
 export async function POST(req: Request) {
   try {
     const user = await getCurrentUser();
+    const limited = await enforceUserRateLimit({
+      userId: user.id,
+      bucket: "roleplay-turn",
+      limit: 30,
+      windowSeconds: 5 * 60,
+      uiLanguage: user.uiLanguage,
+    });
+    if (limited) return limited;
+
     const { sessionId, message } = RequestSchema.parse(await req.json());
 
     const [session] = await db
@@ -33,6 +44,13 @@ export async function POST(req: Request) {
 
     if (!session) {
       return NextResponse.json({ error: "Session not found" }, { status: 404 });
+    }
+
+    if (session.messages.length >= 80) {
+      return NextResponse.json(
+        { error: "This roleplay session has reached the maximum length. Please finish and review." },
+        { status: 400 }
+      );
     }
 
     const turn = await runRoleplayTurn({
@@ -114,7 +132,9 @@ export async function POST(req: Request) {
     if (isCreditLimitExceededError(err)) {
       return creditLimitErrorResponse(err);
     }
-    const message = err instanceof Error ? err.message : "Roleplay turn failed";
-    return NextResponse.json({ error: message }, { status: 400 });
+    return NextResponse.json(
+      { error: safeErrorMessage(err, "Roleplay turn failed") },
+      { status: 400 }
+    );
   }
 }

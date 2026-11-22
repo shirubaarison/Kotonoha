@@ -5,7 +5,7 @@ import { db } from "@/db";
 import { writingEntries } from "@/db/schema";
 import { isUnauthorizedError, requireUser } from "@/lib/auth";
 import { awardXp } from "@/lib/progress";
-import { isUuid } from "@/lib/security";
+import { isUuid, safeErrorMessage } from "@/lib/security";
 
 const PatchSchema = z.object({
   recallAttempt: z.string().trim().min(1).max(4000),
@@ -52,32 +52,44 @@ export async function PATCH(
     }
 
     const body = PatchSchema.parse(await req.json());
+    const [existing] = await db
+      .select({ recallAttempt: writingEntries.recallAttempt })
+      .from(writingEntries)
+      .where(and(eq(writingEntries.id, id), eq(writingEntries.userId, user.id)))
+      .limit(1);
+
+    if (!existing) {
+      return NextResponse.json({ error: "Entry not found" }, { status: 404 });
+    }
+
     const [updated] = await db
       .update(writingEntries)
       .set({ recallAttempt: body.recallAttempt })
       .where(and(eq(writingEntries.id, id), eq(writingEntries.userId, user.id)))
       .returning();
 
-    if (!updated) {
-      return NextResponse.json({ error: "Entry not found" }, { status: 404 });
+    let xpGained = 0;
+    if (!existing.recallAttempt) {
+      const chars = body.recallAttempt.replace(/\s/g, "").length;
+      xpGained = 15;
+      await awardXp({
+        userId: user.id,
+        kind: "recall",
+        amount: xpGained,
+        label: "記憶からの書き直し",
+        charsAdded: chars,
+      });
     }
 
-    const chars = body.recallAttempt.replace(/\s/g, "").length;
-    await awardXp({
-      userId: user.id,
-      kind: "recall",
-      amount: 15,
-      label: "記憶からの書き直し",
-      charsAdded: chars,
-    });
-
-    return NextResponse.json({ entry: updated, xpGained: 15 });
+    return NextResponse.json({ entry: updated, xpGained });
   } catch (err) {
     if (isUnauthorizedError(err)) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
-    const message = err instanceof Error ? err.message : "Update failed";
-    return NextResponse.json({ error: message }, { status: 400 });
+    return NextResponse.json(
+      { error: safeErrorMessage(err, "Update failed") },
+      { status: 400 }
+    );
   }
 }
 

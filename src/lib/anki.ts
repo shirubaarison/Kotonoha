@@ -109,15 +109,23 @@ export function formatNoteForAnki(note: NoteRow): AnkiCardPayload {
 }
 
 function sanitizeTsvCell(value: string): string {
-  const flattened = value.replace(/\t/g, " ").replace(/\r?\n/g, "<br>");
-  return /^[=+\-@]/.test(flattened) ? `'${flattened}` : flattened;
+  const flattened = value
+    .replace(/\t/g, " ")
+    .replace(/\r\n|\r|\n|\u2028|\u2029/g, "<br>");
+  return /^[\s\u00a0\u200b-\u200f\ufeff]*[=+\-@|]/.test(flattened)
+    ? `'${flattened}`
+    : flattened;
 }
 
 /**
  * Builds an Anki-ready TSV file with official Anki 2.1.54+ import headers.
  */
 export function buildAnkiTsv(cards: AnkiCardPayload[], deckName: string): string {
-  const safeDeckName = neutralizeFormulaCell(deckName).replace(/^#+/, "").trim() || "Kotonoha";
+  const strippedDeck = deckName
+    .replace(/\r\n|\r|\n|\u2028|\u2029/g, " ")
+    .replace(/^#+\s*/, "")
+    .trim();
+  const safeDeckName = neutralizeFormulaCell(strippedDeck) || "Kotonoha";
   const header = [
     "#separator:tab",
     "#html:true",

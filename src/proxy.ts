@@ -5,9 +5,9 @@ const PUBLIC_PATHS = ["/login", "/blog", "/welcome"];
 
 function isPublicPath(pathname: string): boolean {
   if (pathname === "/") return true;
-  if (pathname.startsWith("/api/auth")) return true;
+  if (pathname === "/api/auth" || pathname.startsWith("/api/auth/")) return true;
   if (pathname === "/api/dictionary") return true;
-  if (pathname.startsWith("/_next") || pathname.startsWith("/scenarios")) {
+  if (pathname.startsWith("/_next/") || pathname.startsWith("/scenarios/")) {
     return true;
   }
   if (

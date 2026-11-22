@@ -1,18 +1,16 @@
 import { NextResponse } from "next/server";
-import { and, desc, eq, isNull, or } from "drizzle-orm";
+import { and, desc, eq } from "drizzle-orm";
 import { db } from "@/db";
 import { writingEntries } from "@/db/schema";
-import { getCurrentUser } from "@/lib/auth";
+import { getCurrentUser, isUnauthorizedError } from "@/lib/auth";
+import { safeErrorMessage } from "@/lib/security";
 
 export async function GET(req: Request) {
   try {
     const { searchParams } = new URL(req.url);
     const language = searchParams.get("language");
     const user = await getCurrentUser();
-    const ownerCond = or(
-      eq(writingEntries.userId, user.id),
-      isNull(writingEntries.userId)
-    );
+    const ownerCond = eq(writingEntries.userId, user.id);
 
     const rows =
       language === "en" || language === "ja"
@@ -43,7 +41,12 @@ export async function GET(req: Request) {
 
     return NextResponse.json({ entries: rows, topTags });
   } catch (err) {
-    const message = err instanceof Error ? err.message : "Failed to load entries";
-    return NextResponse.json({ error: message }, { status: 500 });
+    if (isUnauthorizedError(err)) {
+      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    }
+    return NextResponse.json(
+      { error: safeErrorMessage(err, "Failed to load entries") },
+      { status: 500 }
+    );
   }
 }

@@ -7,6 +7,8 @@ import { getCurrentUser, isUnauthorizedError } from "@/lib/auth";
 import { analyzeWriting } from "@/lib/gemini";
 import { awardXp } from "@/lib/progress";
 import { LanguageSchema, WritingModeSchema } from "@/lib/schemas";
+import { enforceUserRateLimit } from "@/lib/rate-limit";
+import { safeErrorMessage } from "@/lib/security";
 import { prewarmTtsBatch } from "@/lib/tts";
 import {
   creditLimitErrorResponse,
@@ -15,18 +17,27 @@ import {
 
 const RequestSchema = z.object({
   language: LanguageSchema,
-  register: z.string().min(1),
+  register: z.string().trim().min(1).max(30),
   mode: WritingModeSchema,
-  userText: z.string().trim().min(1, "Write something first!"),
-  promptText: z.string().optional(),
-  sourceInput: z.string().optional(),
-  targetWords: z.array(z.string()).optional().default([]),
+  userText: z.string().trim().min(1, "Write something first!").max(4000),
+  promptText: z.string().max(1000).optional(),
+  sourceInput: z.string().max(4000).optional(),
+  targetWords: z.array(z.string().max(80)).max(10).optional().default([]),
 });
 
 export async function POST(req: Request) {
   try {
-    const body = RequestSchema.parse(await req.json());
     const user = await getCurrentUser();
+    const limited = await enforceUserRateLimit({
+      userId: user.id,
+      bucket: "analyze",
+      limit: 20,
+      windowSeconds: 5 * 60,
+      uiLanguage: user.uiLanguage,
+    });
+    if (limited) return limited;
+
+    const body = RequestSchema.parse(await req.json());
 
     const analysis = await analyzeWriting({
       language: body.language,
@@ -100,7 +111,9 @@ export async function POST(req: Request) {
     if (isCreditLimitExceededError(err)) {
       return creditLimitErrorResponse(err);
     }
-    const message = err instanceof Error ? err.message : "Analysis failed";
-    return NextResponse.json({ error: message }, { status: 400 });
+    return NextResponse.json(
+      { error: safeErrorMessage(err, "Analysis failed") },
+      { status: 400 }
+    );
   }
 }

@@ -5,6 +5,8 @@ import { db } from "@/db";
 import { srsCards } from "@/db/schema";
 import { isUnauthorizedError, requireUser } from "@/lib/auth";
 import { generateSrsExercise } from "@/lib/gemini";
+import { enforceUserRateLimit } from "@/lib/rate-limit";
+import { safeErrorMessage } from "@/lib/security";
 import {
   creditLimitErrorResponse,
   isCreditLimitExceededError,
@@ -17,6 +19,15 @@ const RequestSchema = z.object({
 export async function POST(req: Request) {
   try {
     const user = await requireUser();
+    const limited = await enforceUserRateLimit({
+      userId: user.id,
+      bucket: "srs-exercise",
+      limit: 30,
+      windowSeconds: 5 * 60,
+      uiLanguage: user.uiLanguage,
+    });
+    if (limited) return limited;
+
     const { cardId } = RequestSchema.parse(await req.json());
     const [card] = await db
       .select()
@@ -37,7 +48,9 @@ export async function POST(req: Request) {
     if (isCreditLimitExceededError(err)) {
       return creditLimitErrorResponse(err);
     }
-    const message = err instanceof Error ? err.message : "Failed to generate exercise";
-    return NextResponse.json({ error: message }, { status: 400 });
+    return NextResponse.json(
+      { error: safeErrorMessage(err, "Failed to generate exercise") },
+      { status: 400 }
+    );
   }
 }

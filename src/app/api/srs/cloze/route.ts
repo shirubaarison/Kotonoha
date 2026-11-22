@@ -5,6 +5,8 @@ import { db } from "@/db";
 import { srsCards } from "@/db/schema";
 import { getCurrentUser, isUnauthorizedError } from "@/lib/auth";
 import { generateJapaneseCloze } from "@/lib/gemini";
+import { enforceUserRateLimit } from "@/lib/rate-limit";
+import { safeErrorMessage } from "@/lib/security";
 import { prewarmTtsAudio } from "@/lib/tts";
 import {
   creditLimitErrorResponse,
@@ -41,6 +43,15 @@ export async function POST(req: Request) {
       });
     }
 
+    const limited = await enforceUserRateLimit({
+      userId: user.id,
+      bucket: "srs-cloze",
+      limit: 30,
+      windowSeconds: 5 * 60,
+      uiLanguage: user.uiLanguage,
+    });
+    if (limited) return limited;
+
     const generated = await generateJapaneseCloze(card);
 
     await db
@@ -71,8 +82,9 @@ export async function POST(req: Request) {
     if (isCreditLimitExceededError(err)) {
       return creditLimitErrorResponse(err);
     }
-    const message =
-      err instanceof Error ? err.message : "穴埋め文の生成に失敗しました。";
-    return NextResponse.json({ error: message }, { status: 500 });
+    return NextResponse.json(
+      { error: safeErrorMessage(err, "穴埋め文の生成に失敗しました。") },
+      { status: err instanceof z.ZodError ? 400 : 500 }
+    );
   }
 }

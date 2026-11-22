@@ -1,10 +1,11 @@
 import { NextResponse, after } from "next/server";
-import { desc, eq, isNull, or } from "drizzle-orm";
+import { desc, eq } from "drizzle-orm";
 import { z } from "zod";
 import { db } from "@/db";
 import { notes } from "@/db/schema";
-import { getCurrentUser } from "@/lib/auth";
+import { getCurrentUser, isUnauthorizedError } from "@/lib/auth";
 import { stripFuriganaMarkup } from "@/lib/furigana";
+import { safeErrorMessage } from "@/lib/security";
 import { prewarmTtsAudio } from "@/lib/tts";
 
 const CreateNoteSchema = z.object({
@@ -19,14 +20,19 @@ export async function GET() {
     const rows = await db
       .select()
       .from(notes)
-      .where(or(eq(notes.userId, user.id), isNull(notes.userId)))
+      .where(eq(notes.userId, user.id))
       .orderBy(desc(notes.createdAt))
       .limit(200);
 
     return NextResponse.json({ notes: rows });
   } catch (err) {
-    const message = err instanceof Error ? err.message : "Failed to load notes";
-    return NextResponse.json({ error: message }, { status: 500 });
+    if (isUnauthorizedError(err)) {
+      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    }
+    return NextResponse.json(
+      { error: safeErrorMessage(err, "Failed to load notes") },
+      { status: 500 }
+    );
   }
 }
 
@@ -55,7 +61,12 @@ export async function POST(req: Request) {
 
     return NextResponse.json({ note }, { status: 201 });
   } catch (err) {
-    const message = err instanceof Error ? err.message : "Failed to save note";
-    return NextResponse.json({ error: message }, { status: 400 });
+    if (isUnauthorizedError(err)) {
+      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    }
+    return NextResponse.json(
+      { error: safeErrorMessage(err, "Failed to save note") },
+      { status: 400 }
+    );
   }
 }

@@ -7,6 +7,8 @@ import { roleplaySessions } from "@/db/schema";
 import { getCurrentUser, isUnauthorizedError } from "@/lib/auth";
 import { reviewRoleplaySession } from "@/lib/gemini";
 import { awardXp } from "@/lib/progress";
+import { enforceUserRateLimit } from "@/lib/rate-limit";
+import { safeErrorMessage } from "@/lib/security";
 import { prewarmTtsBatch } from "@/lib/tts";
 import {
   creditLimitErrorResponse,
@@ -20,6 +22,15 @@ const RequestSchema = z.object({
 export async function POST(req: Request) {
   try {
     const user = await getCurrentUser();
+    const limited = await enforceUserRateLimit({
+      userId: user.id,
+      bucket: "roleplay-finish",
+      limit: 15,
+      windowSeconds: 5 * 60,
+      uiLanguage: user.uiLanguage,
+    });
+    if (limited) return limited;
+
     const { sessionId } = RequestSchema.parse(await req.json());
 
     const [session] = await db
@@ -59,23 +70,27 @@ export async function POST(req: Request) {
       })),
     };
 
+    const isFirstCompletion = !session.completedAt;
     const [updated] = await db
       .update(roleplaySessions)
       .set({
         review,
-        completedAt: new Date(),
+        completedAt: session.completedAt ?? new Date(),
       })
       .where(
         and(eq(roleplaySessions.id, sessionId), eq(roleplaySessions.userId, user.id))
       )
       .returning();
 
-    await awardXp({
-      userId: user.id,
-      kind: "roleplay_finish",
-      amount: 30,
-      label: `ロールプレイ完了: ${session.title}`,
-    });
+    const xpGained = isFirstCompletion ? 30 : 0;
+    if (isFirstCompletion) {
+      await awardXp({
+        userId: user.id,
+        kind: "roleplay_finish",
+        amount: xpGained,
+        label: `ロールプレイ完了: ${session.title}`,
+      });
+    }
 
     if (session.language === "ja") {
       after(() =>
@@ -95,7 +110,7 @@ export async function POST(req: Request) {
       );
     }
 
-    return NextResponse.json({ session: updated, xpGained: 30 });
+    return NextResponse.json({ session: updated, xpGained });
   } catch (err) {
     if (isUnauthorizedError(err)) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
@@ -103,8 +118,9 @@ export async function POST(req: Request) {
     if (isCreditLimitExceededError(err)) {
       return creditLimitErrorResponse(err);
     }
-    const message =
-      err instanceof Error ? err.message : "Failed to review roleplay";
-    return NextResponse.json({ error: message }, { status: 400 });
+    return NextResponse.json(
+      { error: safeErrorMessage(err, "Failed to review roleplay") },
+      { status: 400 }
+    );
   }
 }

@@ -124,6 +124,66 @@ async function redisTtl(key: string): Promise<number> {
   return redis.ttl(key);
 }
 
+async function redisGetDel(key: string): Promise<string | null> {
+  if (getUpstashRestConfig()) {
+    const res = await upstashCommand<string | null>(["GETDEL", key]);
+    return typeof res === "string" ? res : null;
+  }
+  const redis = getRedisClient();
+  if (redis.status === "wait") {
+    await redis.connect();
+  }
+  return redis.getdel(key);
+}
+
+async function redisIncrBy(key: string, delta: number): Promise<number> {
+  if (getUpstashRestConfig()) {
+    const res = await upstashCommand<number>(["INCRBY", key, delta]);
+    return Number(res);
+  }
+  const redis = getRedisClient();
+  if (redis.status === "wait") {
+    await redis.connect();
+  }
+  return redis.incrby(key, delta);
+}
+
+async function redisSetNxEx(
+  key: string,
+  value: string,
+  ttlSeconds: number
+): Promise<boolean> {
+  if (getUpstashRestConfig()) {
+    const res = await upstashCommand<string | null>([
+      "SET",
+      key,
+      value,
+      "NX",
+      "EX",
+      ttlSeconds,
+    ]);
+    return res === "OK";
+  }
+  const redis = getRedisClient();
+  if (redis.status === "wait") {
+    await redis.connect();
+  }
+  const res = await redis.set(key, value, "EX", ttlSeconds, "NX");
+  return res === "OK";
+}
+
+async function redisDel(key: string): Promise<void> {
+  if (getUpstashRestConfig()) {
+    await upstashCommand(["DEL", key]);
+    return;
+  }
+  const redis = getRedisClient();
+  if (redis.status === "wait") {
+    await redis.connect();
+  }
+  await redis.del(key);
+}
+
 export function buildTtsCacheKey(
   model: string,
   voice: string,
@@ -184,11 +244,134 @@ export async function setCachedJson(
   }
 }
 
-const memoryRateLimits = new Map<string, { count: number; resetAt: number }>();
+const memoryEphemeralStore = new Map<string, { raw: string; expiresAt: number }>();
+const memoryLocks = new Map<string, number>();
+const memoryCounters = new Map<string, number>();
+
+export async function getEphemeralJson<T>(key: string): Promise<T | null> {
+  try {
+    const raw = await redisGet(key);
+    if (!raw) return null;
+    return JSON.parse(raw) as T;
+  } catch {
+    const entry = memoryEphemeralStore.get(key);
+    if (!entry || entry.expiresAt <= Date.now()) {
+      memoryEphemeralStore.delete(key);
+      return null;
+    }
+    try {
+      return JSON.parse(entry.raw) as T;
+    } catch {
+      return null;
+    }
+  }
+}
+
+export async function acquireLockOnce(
+  key: string,
+  ttlSeconds: number
+): Promise<boolean> {
+  try {
+    return await redisSetNxEx(key, "1", ttlSeconds);
+  } catch {
+    const now = Date.now();
+    const existing = memoryLocks.get(key);
+    if (existing && existing > now) return false;
+    memoryLocks.set(key, now + ttlSeconds * 1000);
+    return true;
+  }
+}
+
+export async function deleteEphemeralKey(key: string): Promise<void> {
+  try {
+    await redisDel(key);
+  } catch {
+    // Fall through to in-memory cleanup
+  }
+  memoryEphemeralStore.delete(key);
+  memoryLocks.delete(key);
+}
 
 /**
- * Fixed-window per-key rate limiter backed by Redis (Upstash REST or ioredis)
- * with an in-memory fallback.
+ * Atomically increments an integer counter via Redis `INCRBY` (with an
+ * in-memory fallback), used for fallback credit-spend accounting when Postgres
+ * usage inserts fail.
+ */
+export async function incrementCounterBy(
+  key: string,
+  delta: number
+): Promise<number> {
+  const safeDelta = Math.trunc(Number.isFinite(delta) ? delta : 0);
+  if (safeDelta <= 0) {
+    return getCounterValue(key);
+  }
+  try {
+    return await redisIncrBy(key, safeDelta);
+  } catch {
+    const next = (memoryCounters.get(key) ?? 0) + safeDelta;
+    memoryCounters.set(key, next);
+    return next;
+  }
+}
+
+/**
+ * Reads an integer counter stored via `incrementCounterBy` (Redis + in-memory fallback).
+ */
+export async function getCounterValue(key: string): Promise<number> {
+  try {
+    const raw = await redisGet(key);
+    const parsed = raw ? Number(raw) : 0;
+    return Number.isFinite(parsed) && parsed > 0 ? parsed : 0;
+  } catch {
+    return memoryCounters.get(key) ?? 0;
+  }
+}
+
+/**
+ * Stores a short-lived JSON payload in Redis with an in-memory fallback.
+ * Used for single-use server-side session nonces (e.g. Live Voice sessions).
+ */
+export async function setEphemeralJson(
+  key: string,
+  value: unknown,
+  ttlSeconds: number
+): Promise<void> {
+  const raw = JSON.stringify(value);
+  try {
+    await redisSetEx(key, raw, ttlSeconds);
+  } catch {
+    memoryEphemeralStore.set(key, {
+      raw,
+      expiresAt: Date.now() + ttlSeconds * 1000,
+    });
+  }
+}
+
+/**
+ * Atomically retrieves and deletes a single-use JSON payload via Redis `GETDEL`
+ * (or synchronous Map get+delete fallback), preventing replay/race conditions.
+ */
+export async function consumeEphemeralJsonOnce<T>(key: string): Promise<T | null> {
+  try {
+    const raw = await redisGetDel(key);
+    if (!raw) return null;
+    return JSON.parse(raw) as T;
+  } catch {
+    const entry = memoryEphemeralStore.get(key);
+    memoryEphemeralStore.delete(key);
+    if (!entry || entry.expiresAt <= Date.now()) return null;
+    try {
+      return JSON.parse(entry.raw) as T;
+    } catch {
+      return null;
+    }
+  }
+}
+
+/**
+ * Fixed-window per-key rate limiter backed strictly by Redis (Upstash REST or ioredis).
+ * Fails closed if Redis is unavailable instead of falling back to a per-process Map
+ * that can be bypassed across serverless instances.
  */
 export async function checkRateLimit(
   key: string,
@@ -207,28 +390,10 @@ export async function checkRateLimit(
       retryAfterSec: ttl > 0 ? ttl : windowSeconds,
     };
   } catch {
-    const now = Date.now();
-    const existing = memoryRateLimits.get(key);
-    if (!existing || existing.resetAt <= now) {
-      memoryRateLimits.set(key, {
-        count: 1,
-        resetAt: now + windowSeconds * 1000,
-      });
-      return {
-        allowed: true,
-        remaining: Math.max(0, limit - 1),
-        retryAfterSec: windowSeconds,
-      };
-    }
-    existing.count += 1;
-    const retryAfterSec = Math.max(
-      1,
-      Math.ceil((existing.resetAt - now) / 1000)
-    );
     return {
-      allowed: existing.count <= limit,
-      remaining: Math.max(0, limit - existing.count),
-      retryAfterSec,
+      allowed: false,
+      remaining: 0,
+      retryAfterSec: windowSeconds,
     };
   }
 }

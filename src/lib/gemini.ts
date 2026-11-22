@@ -809,8 +809,8 @@ export async function createLiveEphemeralToken(opts: {
   await assertUserCreditLimit();
   const model = getLiveModelName();
   const voiceName = opts.voiceName || "Aoede";
-  const expireTime = new Date(Date.now() + 30 * 60 * 1000).toISOString();
-  const newSessionExpireTime = new Date(Date.now() + 2 * 60 * 1000).toISOString();
+  const expireTime = new Date(Date.now() + 5 * 60 * 1000).toISOString();
+  const newSessionExpireTime = new Date(Date.now() + 60 * 1000).toISOString();
 
   const authToken = await ai.authTokens.create({
     config: {

@@ -1,6 +1,11 @@
 import { NextResponse } from "next/server";
 import { getCurrentUser, isUnauthorizedError } from "@/lib/auth";
 import { transcribeAudio } from "@/lib/gemini";
+import { enforceUserRateLimit } from "@/lib/rate-limit";
+import {
+  isAllowedAudioMime,
+  safeErrorMessage,
+} from "@/lib/security";
 import {
   creditLimitErrorResponse,
   isCreditLimitExceededError,
@@ -8,7 +13,16 @@ import {
 
 export async function POST(req: Request) {
   try {
-    await getCurrentUser();
+    const user = await getCurrentUser();
+    const limited = await enforceUserRateLimit({
+      userId: user.id,
+      bucket: "transcribe",
+      limit: 20,
+      windowSeconds: 5 * 60,
+      uiLanguage: user.uiLanguage,
+    });
+    if (limited) return limited;
+
     const formData = await req.formData();
     const audio = formData.get("audio");
     const modeRaw = formData.get("mode");
@@ -29,9 +43,16 @@ export async function POST(req: Request) {
       );
     }
 
+    const mimeType = audio.type || "audio/webm";
+    if (!isAllowedAudioMime(mimeType)) {
+      return NextResponse.json(
+        { error: "対応していない音声形式です。" },
+        { status: 400 }
+      );
+    }
+
     const arrayBuffer = await audio.arrayBuffer();
     const dataBase64 = Buffer.from(arrayBuffer).toString("base64");
-    const mimeType = audio.type || "audio/webm";
 
     const text = await transcribeAudio({ dataBase64, mimeType, mode });
     return NextResponse.json({ text });
@@ -42,8 +63,9 @@ export async function POST(req: Request) {
     if (isCreditLimitExceededError(err)) {
       return creditLimitErrorResponse(err);
     }
-    const message =
-      err instanceof Error ? err.message : "音声の文字起こしに失敗しました。";
-    return NextResponse.json({ error: message }, { status: 500 });
+    return NextResponse.json(
+      { error: safeErrorMessage(err, "音声の文字起こしに失敗しました。") },
+      { status: 500 }
+    );
   }
 }

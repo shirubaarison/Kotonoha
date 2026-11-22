@@ -1,15 +1,16 @@
 import { NextResponse } from "next/server";
-import { and, desc, eq, inArray, isNull, or } from "drizzle-orm";
+import { and, desc, eq, inArray } from "drizzle-orm";
 import { z } from "zod";
 import { db } from "@/db";
 import { roleplaySessions, type RoleplayMessage } from "@/db/schema";
 import { getCurrentUser, isUnauthorizedError } from "@/lib/auth";
+import { safeErrorMessage } from "@/lib/security";
 import { SNS_SCENARIOS } from "@/lib/sns-scenarios";
 
 const SNS_SCENARIO_IDS = SNS_SCENARIOS.map((s) => s.id);
 
 const CreateSnsSessionSchema = z.object({
-  scenarioId: z.string().min(1),
+  scenarioId: z.string().trim().min(1).max(100),
 });
 
 export async function GET() {
@@ -20,10 +21,7 @@ export async function GET() {
       .from(roleplaySessions)
       .where(
         and(
-          or(
-            eq(roleplaySessions.userId, user.id),
-            isNull(roleplaySessions.userId)
-          ),
+          eq(roleplaySessions.userId, user.id),
           inArray(roleplaySessions.scenarioId, SNS_SCENARIO_IDS)
         )
       )
@@ -35,9 +33,10 @@ export async function GET() {
     if (isUnauthorizedError(err)) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
-    const message =
-      err instanceof Error ? err.message : "LINEチャット履歴の取得に失敗しました。";
-    return NextResponse.json({ error: message }, { status: 500 });
+    return NextResponse.json(
+      { error: safeErrorMessage(err, "LINEチャット履歴の取得に失敗しました。") },
+      { status: 500 }
+    );
   }
 }
 
@@ -82,8 +81,9 @@ export async function POST(req: Request) {
     if (isUnauthorizedError(err)) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
-    const message =
-      err instanceof Error ? err.message : "LINEチャットの開始に失敗しました。";
-    return NextResponse.json({ error: message }, { status: 400 });
+    return NextResponse.json(
+      { error: safeErrorMessage(err, "LINEチャットの開始に失敗しました。") },
+      { status: 400 }
+    );
   }
 }

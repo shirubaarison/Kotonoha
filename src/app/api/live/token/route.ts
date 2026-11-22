@@ -1,4 +1,6 @@
+import crypto from "node:crypto";
 import { NextResponse } from "next/server";
+import { z } from "zod";
 import { getCurrentUser, isUnauthorizedError } from "@/lib/auth";
 import { createLiveEphemeralToken } from "@/lib/gemini";
 import {
@@ -6,25 +8,41 @@ import {
   LIVE_TOPICS,
   LIVE_VOICES,
 } from "@/lib/live-topics";
+import { setEphemeralJson } from "@/lib/redis";
 import { CURATED_SCENARIOS } from "@/lib/scenarios";
+import { enforceUserRateLimit } from "@/lib/rate-limit";
+import { safeErrorMessage } from "@/lib/security";
 import {
   creditLimitErrorResponse,
   isCreditLimitExceededError,
+  LIVE_SESSION_RESERVE_USD,
+  recordFixedCostUsage,
 } from "@/lib/usage";
 
 const VALID_VOICE_IDS = new Set<string>(LIVE_VOICES.map((v) => v.id));
 const VALID_REGISTERS = new Set(["tameguchi", "teineigo", "keigo"]);
 
+const LiveTokenRequestSchema = z.object({
+  topicId: z.string().trim().max(100).optional(),
+  scenarioId: z.string().trim().max(100).optional(),
+  register: z.string().trim().max(30).optional(),
+  voice: z.string().trim().max(60).optional(),
+});
+
 export async function POST(req: Request) {
   try {
-    const body = (await req.json().catch(() => ({}))) as {
-      topicId?: string;
-      scenarioId?: string;
-      register?: string;
-      voice?: string;
-    };
-
     const user = await getCurrentUser();
+    const limited = await enforceUserRateLimit({
+      userId: user.id,
+      bucket: "live-token",
+      limit: 3,
+      windowSeconds: 10 * 60,
+      uiLanguage: user.uiLanguage,
+    });
+    if (limited) return limited;
+
+    const raw = await req.json().catch(() => ({}));
+    const body = LiveTokenRequestSchema.parse(raw);
 
     let title: string;
     let partnerRole: string;
@@ -81,7 +99,37 @@ export async function POST(req: Request) {
       voiceName,
     });
 
+    const liveSessionId = crypto.randomUUID();
+    const resolvedTopicId = body.scenarioId || body.topicId || LIVE_TOPICS[0].id;
+    const startedAtMs = Date.now();
+    await setEphemeralJson(
+      `live:session:v1:${liveSessionId}`,
+      {
+        userId: user.id,
+        topicId: resolvedTopicId,
+        title,
+        partnerRole,
+        setting,
+        userGoal,
+        register,
+        reservedCostUsd: LIVE_SESSION_RESERVE_USD,
+        startedAtMs,
+        createdAt: new Date(startedAtMs).toISOString(),
+      },
+      10 * 60
+    );
+
+    // Record an upfront minimum session reserve so closing the tab without
+    // calling /api/live/finish cannot bypass per-user credit limits.
+    await recordFixedCostUsage({
+      userId: user.id,
+      model: minted.model,
+      operation: "live_session_reserve",
+      costUsd: LIVE_SESSION_RESERVE_USD,
+    });
+
     return NextResponse.json({
+      liveSessionId,
       token: minted.token,
       model: minted.model,
       voiceName: minted.voiceName,
@@ -101,10 +149,14 @@ export async function POST(req: Request) {
     if (isCreditLimitExceededError(err)) {
       return creditLimitErrorResponse(err);
     }
-    const message =
-      err instanceof Error
-        ? err.message
-        : "ライブ会話の接続準備に失敗しました。";
-    return NextResponse.json({ error: message }, { status: 500 });
+    return NextResponse.json(
+      {
+        error: safeErrorMessage(
+          err,
+          "ライブ会話の接続準備に失敗しました。"
+        ),
+      },
+      { status: err instanceof z.ZodError ? 400 : 500 }
+    );
   }
 }

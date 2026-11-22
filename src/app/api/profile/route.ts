@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { and, desc, eq, gte, isNull, or, sql } from "drizzle-orm";
+import { and, desc, eq, gte, sql } from "drizzle-orm";
 import { z } from "zod";
 import { db } from "@/db";
 import { apiUsageLogs, users, xpEvents } from "@/db/schema";
@@ -9,15 +9,31 @@ import {
   isUnauthorizedError,
 } from "@/lib/auth";
 import { isValidAvatarValue } from "@/lib/avatars";
+import { GEMINI_VOICES } from "@/lib/gemini";
 import { levelFromXp } from "@/lib/progress";
-import { computeCreditStatus, resolveUserCreditLimitUsd } from "@/lib/usage";
+import { safeErrorMessage, serializePublicUser } from "@/lib/security";
+import {
+  computeCreditStatus,
+  getFallbackSpendUsd,
+  resolveUserCreditLimitUsd,
+} from "@/lib/usage";
+
+const ALLOWED_VOICE_IDS = new Set<string>(GEMINI_VOICES.map((v) => v.id));
 
 const PatchProfileSchema = z.object({
   uiLanguage: z.enum(["ja", "en"]).optional(),
   showFurigana: z.boolean().optional(),
   defaultRegister: z.enum(["tameguchi", "teineigo", "keigo"]).optional(),
-  ttsVoice: z.string().trim().min(1).max(60).optional(),
-  partnerVoice: z.string().trim().min(1).max(60).optional(),
+  ttsVoice: z
+    .string()
+    .trim()
+    .refine((v) => ALLOWED_VOICE_IDS.has(v), "Invalid TTS voice")
+    .optional(),
+  partnerVoice: z
+    .string()
+    .trim()
+    .refine((v) => ALLOWED_VOICE_IDS.has(v), "Invalid partner voice")
+    .optional(),
   pregenerateAudio: z.boolean().optional(),
   avatarUrl: z
     .string()
@@ -41,7 +57,7 @@ export async function GET() {
       db
         .select()
         .from(apiUsageLogs)
-        .where(or(eq(apiUsageLogs.userId, user.id), isNull(apiUsageLogs.userId))),
+        .where(eq(apiUsageLogs.userId, user.id)),
       db
         .select({
           date: dayBucket,
@@ -100,8 +116,10 @@ export async function GET() {
       byModelMap.set(row.model, prev);
     }
 
+    const fallbackSpendUsd = await getFallbackSpendUsd(user.id);
+    const effectiveTotalCostUsd = totalCostUsd + fallbackSpendUsd;
     const creditStatus = computeCreditStatus(
-      totalCostUsd,
+      effectiveTotalCostUsd,
       resolveUserCreditLimitUsd(user.creditLimitUsd)
     );
 
@@ -110,7 +128,7 @@ export async function GET() {
       totalInputTokens,
       totalOutputTokens,
       totalTokens,
-      totalCostUsd,
+      totalCostUsd: effectiveTotalCostUsd,
       creditLimitUsd: creditStatus.limitUsd,
       remainingCreditUsd: creditStatus.remainingUsd,
       creditUsedPct: creditStatus.usedPct,
@@ -121,7 +139,7 @@ export async function GET() {
     };
 
     return NextResponse.json({
-      user,
+      user: serializePublicUser(user),
       levelInfo: levelFromXp(user.xp),
       googleOAuthEnabled: isGoogleOAuthConfigured(),
       recentEvents,
@@ -132,8 +150,10 @@ export async function GET() {
     if (isUnauthorizedError(err)) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
-    const message = err instanceof Error ? err.message : "Failed to load profile";
-    return NextResponse.json({ error: message }, { status: 500 });
+    return NextResponse.json(
+      { error: safeErrorMessage(err, "Failed to load profile") },
+      { status: 500 }
+    );
   }
 }
 
@@ -163,14 +183,16 @@ export async function PATCH(req: Request) {
       .returning();
 
     return NextResponse.json({
-      user: updated,
+      user: serializePublicUser(updated),
       levelInfo: levelFromXp(updated.xp),
     });
   } catch (err) {
     if (isUnauthorizedError(err)) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
-    const message = err instanceof Error ? err.message : "Failed to update profile";
-    return NextResponse.json({ error: message }, { status: 400 });
+    return NextResponse.json(
+      { error: safeErrorMessage(err, "Failed to update profile") },
+      { status: 400 }
+    );
   }
 }

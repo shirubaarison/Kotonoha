@@ -5,7 +5,7 @@ import { db } from "@/db";
 import { notes } from "@/db/schema";
 import { isUnauthorizedError, requireUser } from "@/lib/auth";
 import { stripFuriganaMarkup } from "@/lib/furigana";
-import { isUuid } from "@/lib/security";
+import { isUuid, safeErrorMessage } from "@/lib/security";
 
 const PatchNoteSchema = z.object({
   quote: z.string().trim().min(1).max(1000).optional(),
@@ -43,8 +43,10 @@ export async function PATCH(
     if (isUnauthorizedError(err)) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
-    const message = err instanceof Error ? err.message : "Failed to update note";
-    return NextResponse.json({ error: message }, { status: 400 });
+    return NextResponse.json(
+      { error: safeErrorMessage(err, "Failed to update note") },
+      { status: 400 }
+    );
   }
 }
 

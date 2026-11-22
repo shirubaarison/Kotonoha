@@ -3,6 +3,7 @@ import { z } from "zod";
 import { isUnauthorizedError, requireUser } from "@/lib/auth";
 import { askJapaneseTutor, streamJapaneseTutor } from "@/lib/gemini";
 import { checkRateLimit } from "@/lib/redis";
+import { safeErrorMessage } from "@/lib/security";
 import { prewarmTtsBatch } from "@/lib/tts";
 import { buildGuardrailRefusal, checkTutorInput } from "@/lib/tutor-guard";
 import { formatSseEvent } from "@/lib/tutor-stream";
@@ -143,10 +144,10 @@ export async function POST(req: Request) {
             }
           } catch (err) {
             if (!req.signal.aborted) {
-              const message =
-                err instanceof Error
-                  ? err.message
-                  : "Failed to get tutor response";
+              const message = safeErrorMessage(
+                err,
+                "Failed to get tutor response"
+              );
               controller.enqueue(
                 encoder.encode(
                   formatSseEvent({ type: "error", error: message })
@@ -192,8 +193,9 @@ export async function POST(req: Request) {
     if (isCreditLimitExceededError(err)) {
       return creditLimitErrorResponse(err);
     }
-    const message =
-      err instanceof Error ? err.message : "Failed to get tutor response";
-    return NextResponse.json({ error: message }, { status: 500 });
+    return NextResponse.json(
+      { error: safeErrorMessage(err, "Failed to get tutor response") },
+      { status: 500 }
+    );
   }
 }

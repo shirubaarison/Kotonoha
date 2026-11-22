@@ -306,6 +306,21 @@ export const TutorReplySchema = z.object({
 });
 export type TutorReplyResult = z.infer<typeof TutorReplySchema>;
 
+// 10. Live Conversation Finish Payload (strictly bounded; cost is server-derived)
+export const LiveFinishPayloadSchema = z.object({
+  liveSessionId: z.string().uuid(),
+  messages: z
+    .array(
+      z.object({
+        role: z.enum(["partner", "user"]),
+        text: z.string().max(1000),
+      })
+    )
+    .max(80)
+    .optional()
+    .default([]),
+});
+
 export const TutorReplyJsonSchema = {
   type: "object",
   properties: {

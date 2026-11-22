@@ -95,6 +95,7 @@ export function LiveConversationStudio() {
     role: null,
   });
   const closingRef = useRef(false);
+  const liveSessionIdRef = useRef<string | null>(null);
 
   // Sync default register from user profile once loaded
   useEffect(() => {
@@ -182,7 +183,7 @@ export function LiveConversationStudio() {
         return next;
       }
       activeTurnRef.current.role = role;
-      return [
+      const appended = [
         ...prev,
         {
           id: `${Date.now()}-${prev.length}-${role}`,
@@ -190,6 +191,7 @@ export function LiveConversationStudio() {
           text: chunk,
         },
       ];
+      return appended.length > 80 ? appended.slice(-80) : appended;
     });
   }
 
@@ -286,6 +288,8 @@ export function LiveConversationStudio() {
         throw new Error(data.error || "トークンの取得に失敗しました。");
       }
 
+      liveSessionIdRef.current =
+        typeof data.liveSessionId === "string" ? data.liveSessionId : null;
       setActiveMeta(data.sessionMeta);
 
       // 3. Connect directly to Gemini 3.8 Live via WebSocket using ephemeral token
@@ -392,20 +396,19 @@ export function LiveConversationStudio() {
     }
 
     setPhase("finishing");
+    const sessionId = liveSessionIdRef.current;
+    liveSessionIdRef.current = null;
+    if (!sessionId) {
+      setPhase(captured.length > 0 ? "review" : "setup");
+      return;
+    }
     try {
       const res = await fetch("/api/live/finish", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          topicId:
-            sourceMode === "topics" ? selectedTopicId : selectedScenarioId,
-          title: activeMeta?.title || "フリートーク",
-          partnerRole: activeMeta?.partnerRole || "会話パートナー",
-          setting: activeMeta?.setting || "リアルタイム音声フリートーク",
-          userGoal: activeMeta?.userGoal || "自然な日本語で会話する",
-          register: activeMeta?.register || register,
-          messages: captured.map((m) => ({ role: m.role, text: m.text })),
-          usage: usageRef.current || undefined,
+          liveSessionId: sessionId,
+          messages: captured.slice(-80).map((m) => ({ role: m.role, text: m.text })),
         }),
       });
       const data = await res.json();

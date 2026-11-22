@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { getCurrentUser, isUnauthorizedError } from "@/lib/auth";
 import { checkRateLimit } from "@/lib/redis";
+import { safeErrorMessage } from "@/lib/security";
 import { getOrSynthesizeTts, resolveSafeTtsVoice } from "@/lib/tts";
 import {
   creditLimitErrorResponse,
@@ -18,8 +19,8 @@ const RequestSchema = z.object({
 
 export async function POST(req: Request) {
   try {
-    const body = RequestSchema.parse(await req.json());
     const user = await getCurrentUser();
+    const body = RequestSchema.parse(await req.json());
 
     // Per-user rate limit to protect S3 storage & Gemini TTS quota from spam
     const rate = await checkRateLimit(
@@ -68,7 +69,9 @@ export async function POST(req: Request) {
     if (isCreditLimitExceededError(err)) {
       return creditLimitErrorResponse(err);
     }
-    const message = err instanceof Error ? err.message : "Audio synthesis failed";
-    return NextResponse.json({ error: message }, { status: 500 });
+    return NextResponse.json(
+      { error: safeErrorMessage(err, "Audio synthesis failed") },
+      { status: err instanceof z.ZodError ? 400 : 500 }
+    );
   }
 }

@@ -7,6 +7,8 @@ import { getCurrentUser, isUnauthorizedError } from "@/lib/auth";
 import { scheduleNextReview } from "@/lib/fsrs";
 import { gradeSrsAttempt } from "@/lib/gemini";
 import { awardXp } from "@/lib/progress";
+import { enforceUserRateLimit } from "@/lib/rate-limit";
+import { safeErrorMessage } from "@/lib/security";
 import {
   creditLimitErrorResponse,
   isCreditLimitExceededError,
@@ -15,19 +17,19 @@ import {
 const GradeRequestSchema = z.object({
   action: z.literal("grade"),
   cardId: z.string().uuid(),
-  exercisePrompt: z.string().min(1),
-  userResponse: z.string().trim().min(1),
+  exercisePrompt: z.string().min(1).max(1000),
+  userResponse: z.string().trim().min(1).max(1000),
 });
 
 const CommitRequestSchema = z.object({
   action: z.literal("commit"),
   cardId: z.string().uuid(),
-  exercisePrompt: z.string().optional().default("flashcard"),
-  userResponse: z.string().optional().default(""),
+  exercisePrompt: z.string().max(1000).optional().default("flashcard"),
+  userResponse: z.string().max(1000).optional().default(""),
   rating: z.enum(["again", "hard", "good", "easy"]),
   passed: z.boolean(),
-  aiFeedback: z.string().optional().default(""),
-  betterVersion: z.string().optional().nullable(),
+  aiFeedback: z.string().max(2000).optional().default(""),
+  betterVersion: z.string().max(1000).optional().nullable(),
 });
 
 const RequestSchema = z.discriminatedUnion("action", [
@@ -50,6 +52,15 @@ export async function POST(req: Request) {
     }
 
     if (body.action === "grade") {
+      const limited = await enforceUserRateLimit({
+        userId: user.id,
+        bucket: "srs-grade",
+        limit: 30,
+        windowSeconds: 5 * 60,
+        uiLanguage: user.uiLanguage,
+      });
+      if (limited) return limited;
+
       const grade = await gradeSrsAttempt({
         card,
         exercisePrompt: body.exercisePrompt,
@@ -96,7 +107,9 @@ export async function POST(req: Request) {
     if (isCreditLimitExceededError(err)) {
       return creditLimitErrorResponse(err);
     }
-    const message = err instanceof Error ? err.message : "Review failed";
-    return NextResponse.json({ error: message }, { status: 400 });
+    return NextResponse.json(
+      { error: safeErrorMessage(err, "Review failed") },
+      { status: 400 }
+    );
   }
 }

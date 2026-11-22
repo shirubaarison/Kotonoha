@@ -6,18 +6,19 @@ import { srsCards } from "@/db/schema";
 import { getCurrentUser, isUnauthorizedError } from "@/lib/auth";
 import { createInitialFsrsState } from "@/lib/fsrs";
 import { LanguageSchema } from "@/lib/schemas";
+import { safeErrorMessage } from "@/lib/security";
 import { prewarmTtsAudio } from "@/lib/tts";
 
 const CreateCardSchema = z.object({
   entryId: z.string().uuid().optional().nullable(),
   language: LanguageSchema,
-  register: z.string().min(1),
-  userAttempt: z.string().min(1),
-  naturalExpression: z.string().min(1),
-  furigana: z.string().optional().nullable(),
-  meaning: z.string().min(1),
-  usageNote: z.string().min(1),
-  errorTag: z.string().min(1),
+  register: z.string().trim().min(1).max(30),
+  userAttempt: z.string().trim().min(1).max(500),
+  naturalExpression: z.string().trim().min(1).max(500),
+  furigana: z.string().max(1000).optional().nullable(),
+  meaning: z.string().trim().min(1).max(500),
+  usageNote: z.string().trim().min(1).max(1000),
+  errorTag: z.string().trim().min(1).max(80),
 });
 
 export async function GET() {
@@ -54,8 +55,10 @@ export async function GET() {
     if (isUnauthorizedError(err)) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
-    const message = err instanceof Error ? err.message : "Failed to load SRS cards";
-    return NextResponse.json({ error: message }, { status: 500 });
+    return NextResponse.json(
+      { error: safeErrorMessage(err, "Failed to load SRS cards") },
+      { status: 500 }
+    );
   }
 }
 
@@ -95,7 +98,9 @@ export async function POST(req: Request) {
     if (isUnauthorizedError(err)) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
-    const message = err instanceof Error ? err.message : "Failed to save SRS card";
-    return NextResponse.json({ error: message }, { status: 400 });
+    return NextResponse.json(
+      { error: safeErrorMessage(err, "Failed to save SRS card") },
+      { status: 400 }
+    );
   }
 }

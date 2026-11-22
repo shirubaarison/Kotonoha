@@ -6,6 +6,8 @@ import { roleplaySessions, type RoleplayMessage } from "@/db/schema";
 import { getCurrentUser, isUnauthorizedError } from "@/lib/auth";
 import { runSnsChatTurn } from "@/lib/gemini";
 import { awardXp } from "@/lib/progress";
+import { enforceUserRateLimit } from "@/lib/rate-limit";
+import { safeErrorMessage } from "@/lib/security";
 import { SNS_SCENARIOS } from "@/lib/sns-scenarios";
 import {
   creditLimitErrorResponse,
@@ -13,15 +15,16 @@ import {
 } from "@/lib/usage";
 
 const TurnBodySchema = z.object({
-  scenarioId: z.string().min(1),
+  scenarioId: z.string().trim().min(1).max(100),
   sessionId: z.string().uuid().optional(),
   history: z
     .array(
       z.object({
         role: z.enum(["partner", "user"]),
-        text: z.string(),
+        text: z.string().max(1000),
       })
     )
+    .max(40)
     .default([]),
   userMessage: z.string().trim().min(1).max(600),
 });
@@ -29,6 +32,15 @@ const TurnBodySchema = z.object({
 export async function POST(req: Request) {
   try {
     const user = await getCurrentUser();
+    const limited = await enforceUserRateLimit({
+      userId: user.id,
+      bucket: "sns-turn",
+      limit: 30,
+      windowSeconds: 5 * 60,
+      uiLanguage: user.uiLanguage,
+    });
+    if (limited) return limited;
+
     const body = TurnBodySchema.parse(await req.json());
     const scenario = SNS_SCENARIOS.find((s) => s.id === body.scenarioId);
     if (!scenario) {
@@ -122,8 +134,9 @@ export async function POST(req: Request) {
     if (isCreditLimitExceededError(err)) {
       return creditLimitErrorResponse(err);
     }
-    const message =
-      err instanceof Error ? err.message : "返信の生成に失敗しました。";
-    return NextResponse.json({ error: message }, { status: 500 });
+    return NextResponse.json(
+      { error: safeErrorMessage(err, "返信の生成に失敗しました。") },
+      { status: err instanceof z.ZodError ? 400 : 500 }
+    );
   }
 }

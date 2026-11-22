@@ -3,6 +3,8 @@ import { z } from "zod";
 import { getCurrentUser, isUnauthorizedError } from "@/lib/auth";
 import { generateWritingPrompt } from "@/lib/gemini";
 import { LanguageSchema } from "@/lib/schemas";
+import { enforceUserRateLimit } from "@/lib/rate-limit";
+import { safeErrorMessage } from "@/lib/security";
 import { prewarmTtsAudio } from "@/lib/tts";
 import {
   creditLimitErrorResponse,
@@ -11,14 +13,23 @@ import {
 
 const RequestSchema = z.object({
   language: LanguageSchema,
-  register: z.string().min(1),
-  topic: z.string().optional(),
+  register: z.string().trim().min(1).max(30),
+  topic: z.string().trim().max(200).optional(),
   includeTargetWords: z.boolean().optional().default(true),
 });
 
 export async function POST(req: Request) {
   try {
     const user = await getCurrentUser();
+    const limited = await enforceUserRateLimit({
+      userId: user.id,
+      bucket: "prompts",
+      limit: 30,
+      windowSeconds: 5 * 60,
+      uiLanguage: user.uiLanguage,
+    });
+    if (limited) return limited;
+
     const body = RequestSchema.parse(await req.json());
     const result = await generateWritingPrompt(body);
 
@@ -40,7 +51,9 @@ export async function POST(req: Request) {
     if (isCreditLimitExceededError(err)) {
       return creditLimitErrorResponse(err);
     }
-    const message = err instanceof Error ? err.message : "Failed to generate prompt";
-    return NextResponse.json({ error: message }, { status: 400 });
+    return NextResponse.json(
+      { error: safeErrorMessage(err, "Failed to generate prompt") },
+      { status: 400 }
+    );
   }
 }

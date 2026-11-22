@@ -23,8 +23,10 @@ export function estimateCostUsd(
   outputTokens: number
 ): number {
   const pricing = MODEL_PRICING[model] ?? DEFAULT_PRICING;
-  const inCost = (Math.max(0, inputTokens) / 1_000_000) * pricing.inputPer1M;
-  const outCost = (Math.max(0, outputTokens) / 1_000_000) * pricing.outputPer1M;
+  const safeIn = Number.isFinite(inputTokens) && inputTokens > 0 ? inputTokens : 0;
+  const safeOut = Number.isFinite(outputTokens) && outputTokens > 0 ? outputTokens : 0;
+  const inCost = (safeIn / 1_000_000) * pricing.inputPer1M;
+  const outCost = (safeOut / 1_000_000) * pricing.outputPer1M;
   return inCost + outCost;
 }
 
@@ -68,7 +70,7 @@ export function computeCreditStatus(
 }
 
 export function formatUsd(amount: number): string {
-  if (amount <= 0) return "$0.0000";
+  if (!Number.isFinite(amount) || amount <= 0) return "$0.0000";
   if (amount < 0.01) return `$${amount.toFixed(5)}`;
   if (amount < 1) return `$${amount.toFixed(4)}`;
   return `$${amount.toFixed(2)}`;

@@ -1,20 +1,22 @@
 import { NextResponse } from "next/server";
-import { desc, eq, isNull, or } from "drizzle-orm";
+import { desc, eq } from "drizzle-orm";
 import { db } from "@/db";
 import { notes, srsCards } from "@/db/schema";
-import { getCurrentUser } from "@/lib/auth";
+import { getCurrentUser, isUnauthorizedError } from "@/lib/auth";
 import {
   buildAnkiTsv,
   formatNoteForAnki,
   formatSrsCardForAnki,
   type AnkiCardPayload,
 } from "@/lib/anki";
+import { safeErrorMessage, sanitizeAnkiSource } from "@/lib/security";
 
 export async function GET(req: Request) {
   try {
     const { searchParams } = new URL(req.url);
-    const source = searchParams.get("source") || "all";
-    const deckName = searchParams.get("deck")?.trim() || "言の葉::Output";
+    const source = sanitizeAnkiSource(searchParams.get("source"));
+    const deckName =
+      searchParams.get("deck")?.trim().slice(0, 80) || "言の葉::Output";
     const user = await getCurrentUser();
 
     const payloads: AnkiCardPayload[] = [];
@@ -23,7 +25,7 @@ export async function GET(req: Request) {
       const cards = await db
         .select()
         .from(srsCards)
-        .where(or(eq(srsCards.userId, user.id), isNull(srsCards.userId)))
+        .where(eq(srsCards.userId, user.id))
         .orderBy(desc(srsCards.createdAt))
         .limit(500);
       for (const c of cards) {
@@ -37,7 +39,7 @@ export async function GET(req: Request) {
       const userNotes = await db
         .select()
         .from(notes)
-        .where(or(eq(notes.userId, user.id), isNull(notes.userId)))
+        .where(eq(notes.userId, user.id))
         .orderBy(desc(notes.createdAt))
         .limit(500);
       for (const n of userNotes) {
@@ -54,7 +56,12 @@ export async function GET(req: Request) {
       },
     });
   } catch (err) {
-    const message = err instanceof Error ? err.message : "Export failed";
-    return NextResponse.json({ error: message }, { status: 500 });
+    if (isUnauthorizedError(err)) {
+      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    }
+    return NextResponse.json(
+      { error: safeErrorMessage(err, "Export failed") },
+      { status: 500 }
+    );
   }
 }

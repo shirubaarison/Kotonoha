@@ -29,6 +29,17 @@ const OBVIOUS_OFF_TOPIC_PATTERNS: RegExp[] = [
   /(Python|JavaScript|TypeScript|SQL|React)(のコード|スクリプト|コンポーネント)を(書|作|修正)/i,
 ];
 
+const INVISIBLE_AND_DIACRITIC_RE =
+  /[\u00ad\u0300-\u036f\u034f\u200b-\u200f\u2028-\u202f\u2060-\u206f\ufeff]/g;
+
+function normalizeGuardText(raw: string): string {
+  return raw
+    .normalize("NFKD")
+    .replace(INVISIBLE_AND_DIACRITIC_RE, "")
+    .normalize("NFKC")
+    .trim();
+}
+
 /**
  * Fast, zero-token pre-LLM filter that blocks prompt injection and obvious
  * non-Japanese off-topic requests while allowing legitimate Japanese-learning questions.
@@ -37,7 +48,9 @@ export function checkTutorInput(
   text: string,
   quote?: string
 ): TutorGuardResult {
-  const combined = `${text}\n${quote ?? ""}`.trim();
+  const normText = normalizeGuardText(text);
+  const normQuote = quote ? normalizeGuardText(quote) : "";
+  const combined = `${normText}\n${normQuote}`.trim();
 
   for (const pattern of PROMPT_INJECTION_PATTERNS) {
     if (pattern.test(combined)) {
@@ -47,12 +60,12 @@ export function checkTutorInput(
 
   // If the user highlighted Japanese text or explicitly asks about Japanese, let the LLM handle nuance.
   const hasJapaneseContext =
-    Boolean(quote && JAPANESE_CHAR_RE.test(quote)) ||
-    JAPANESE_CONTEXT_RE.test(text);
+    Boolean(normQuote && JAPANESE_CHAR_RE.test(normQuote)) ||
+    JAPANESE_CONTEXT_RE.test(normText);
 
   if (!hasJapaneseContext) {
     for (const pattern of OBVIOUS_OFF_TOPIC_PATTERNS) {
-      if (pattern.test(text)) {
+      if (pattern.test(normText)) {
         return { allowed: false, reason: "off_topic" };
       }
     }
