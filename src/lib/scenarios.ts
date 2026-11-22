@@ -284,6 +284,82 @@ export const CURATED_SCENARIOS: RoleplayScenario[] = [
       "こんにちは。{今日|きょう}はどうされましたか？いつ{頃|ごろ}から{調子|ちょうし}が{悪|わる}いですか？",
     voice: "Leda",
   },
+  {
+    id: "ja-post-office-redelivery",
+    language: "ja",
+    register: "teineigo",
+    category: "everyday",
+    image: "/scenarios/konbini-street.jpg",
+    imageAlt: "Quiet Japanese neighborhood street near a convenience store and post box",
+    title: "郵便局で荷物の発送と再配達を相談する",
+    enTitle: "Ship a parcel or ask about redelivery at a Japanese post office",
+    partnerRole: "郵便局の窓口スタッフ",
+    setting: "平日の午後、近所の郵便局。海外の家族へ小包を送りたいのと、不在票の荷物の受け取り方も聞きたい。",
+    userGoal:
+      "荷物の送り方（EMSや船便の違い・料金目安）を質問し、不在票の荷物を受け取る手順を確認する。",
+    openingLine:
+      "いらっしゃいませ！本日はどのようなご用件でしょうか？",
+    openingLineFurigana:
+      "いらっしゃいませ！{本日|ほんじつ}はどのようなご{用件|ようけん}でしょうか？",
+    voice: "Aoede",
+  },
+  {
+    id: "ja-job-interview",
+    language: "ja",
+    register: "keigo",
+    category: "work",
+    image: "/scenarios/office-desk.jpg",
+    imageAlt: "Clean modern Tokyo office desk with notebook and laptop",
+    title: "日本の転職・バイト面接で志望動機と強みを答える",
+    enTitle: "Answer motivation & strength questions in a Japanese job interview",
+    partnerRole: "採用担当者（面接官・山本さん）",
+    setting: "オンライン面接の開始直後。自己紹介と志望動機、チームで工夫した経験を聞かれる。",
+    userGoal:
+      "丁寧な敬語とクッション言葉を使い、志望動機と自分の強みを簡潔かつ具体的に伝える。",
+    openingLine:
+      "本日はお時間をいただきありがとうございます。まず簡単に自己紹介と志望動機をお願いできますでしょうか？",
+    openingLineFurigana:
+      "{本日|ほんじつ}はお{時間|じかん}をいただきありがとうございます。まず{簡単|かんたん}に{自己紹介|じこしょうかい}と{志望動機|しぼうどうき}をお{願|ねが}いできますでしょうか？",
+    voice: "Orus",
+  },
+  {
+    id: "ja-hotel-checkin-request",
+    language: "ja",
+    register: "teineigo",
+    category: "everyday",
+    image: "/scenarios/hakone-kamakura-trip.jpg",
+    imageAlt: "Scenic Japanese hot-spring town street leading toward a traditional ryokan",
+    title: "旅館・ホテルでチェックインと温泉・荷物預かりを聞く",
+    enTitle: "Check in at a Japanese ryokan and ask about luggage & onsen hours",
+    partnerRole: "旅館のフロントスタッフ",
+    setting: "箱根の温泉旅館に到着。チェックインより少し早いが、荷物を預けて大浴場の時間や夕食の確認をしたい。",
+    userGoal:
+      "予約名を伝え、チェックイン前の荷物預かりをお願いしつつ、温泉と夕食の時間を丁寧に確認する。",
+    openingLine:
+      "いらっしゃいませ。ご予約のお名前を伺ってもよろしいでしょうか？",
+    openingLineFurigana:
+      "いらっしゃいませ。ご{予約|よやく}のお{名前|なまえ}を{伺|うかが}ってもよろしいでしょうか？",
+    voice: "Leda",
+  },
+  {
+    id: "ja-neighbor-greeting",
+    language: "ja",
+    register: "teineigo",
+    category: "social",
+    image: "/scenarios/apartment-ac-summer.jpg",
+    imageAlt: "Sunlit Japanese apartment balcony and residential neighborhood",
+    title: "引っ越し初日に隣の部屋の住民へ挨拶する",
+    enTitle: "Greet your new Japanese apartment neighbor on move-in day",
+    partnerRole: "隣の部屋に住んでいる住民（高橋さん）",
+    setting: "アパートに引っ越してきた当日。ちょっとした手土産を持って隣の部屋のチャイムを押した。",
+    userGoal:
+      "引っ越してきた挨拶と、搬入の音の気遣い、これからよろしくお願いしますという気持ちを自然に伝える。",
+    openingLine:
+      "はい、どちら様でしょうか？あ、今日お引っ越しされた方ですか？",
+    openingLineFurigana:
+      "はい、どちら{様|さま}でしょうか？あ、{今日|きょう}お{引|ひ}っ{越|こ}しされた{方|かた}ですか？",
+    voice: "Zephyr",
+  },
 ];
 
 /**

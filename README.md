@@ -24,7 +24,7 @@ Try the hosted app at **[kotonoha-gamma.vercel.app](https://kotonoha-gamma.verce
 
 - **Live Voice** (`/live`) — Hands-free Japanese calls via Gemini Live with character-matched voices and post-call upgrades.
 - **LINE Chat** (`/chat`) — Multi-bubble Japanese texting with `既読` receipts and naturalness coaching.
-- **Roleplay** (`/roleplay`) — 14 illustrated everyday scenarios across `ため口`, `丁寧語`, and `敬語` with auto-play partner audio.
+- **Roleplay** (`/roleplay`) — 18 illustrated everyday scenarios across `ため口`, `丁寧語`, and `敬語` with auto-play partner audio.
 - **Practice** (`/practice`) — 3-line diary, register shift, scene description, and 4/3/2 speaking drills.
 - **Japanese Tutor** (`言の葉 先生`) — Streaming SSE Q&A drawer with highlight-to-tutor, furigana examples, and off-topic/injection guardrails.
 - **SRS & Dictionary** (`/review`) — FSRS v6 flashcards with auto-play answer audio, Anki `.tsv` export, and highlight-anywhere JMdict lookup.
