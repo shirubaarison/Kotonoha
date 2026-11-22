@@ -53,10 +53,14 @@ Backed by **Upstash Redis REST** in serverless production or **Redis 7** (`256mb
 | :--- | :--- | :--- | :--- |
 | `tts:v1:<sha256(model:voice:text)>` | Synthesized audio (`mimeType` + base64 payload) | 30 days | `src/lib/tts.ts` |
 | `dict:jmdict:v1:<sha256(query)>` | Parsed `JmdictEntry[]` JSON | 30 days | `src/lib/jmdict.ts` |
-| `tutor:rl:v1:<userId>` | Fixed-window request counter (20 / 5 min) | 5 minutes | `src/app/api/tutor/route.ts` |
-| `tts:rl:v1:<userId>` | Fixed-window request counter (60 / 5 min) | 5 minutes | `src/app/api/tts/route.ts` |
+| `rl:v1:<bucket>:<userId>` | Per-user fixed-window API rate-limit counters | 5–10 minutes | `src/lib/rate-limit.ts` |
+| `tutor:rl:v1:<userId>` | Fixed-window tutor counter (20 / 5 min) | 5 minutes | `src/app/api/tutor/route.ts` |
+| `tts:rl:v1:<userId>` | Fixed-window TTS counter (60 / 5 min) | 5 minutes | `src/app/api/tts/route.ts` |
+| `dict:rl:v1:<ip>` | Public dictionary IP rate-limit counter (60 / 60s) | 60 seconds | `src/app/api/dictionary/route.ts` |
+| `live:session:v1:<liveSessionId>` | Single-use Live Voice session metadata (`GETDEL`) | 10 minutes | `src/app/api/live/token/route.ts` |
+| `credit:fallback_microusd:v1:<userId>` | Atomic fallback spend counter (`INCRBY` micro-USD) when DB usage insert fails | Persistent | `src/lib/usage.ts` |
 
-All Redis helpers fail open (return `null` / in-memory fallback) if Redis is unreachable.
+Cache helpers (`tts`, `dict`) degrade gracefully on miss if Redis is unreachable. Rate limiting (`checkRateLimit`) **fails closed** (`allowed: false`) with no in-memory `Map` fallback so distributed limits cannot be bypassed across serverless instances.
 
 ## Private S3 / Cloudflare R2 Object Keys
 

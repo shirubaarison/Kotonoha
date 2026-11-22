@@ -4,6 +4,7 @@
 
 Active Japanese output studio — real-time voice, LINE chat, roleplay, writing drills, and FSRS flashcards.
 
+[![CI](https://github.com/shirubaarison/kotonoha/actions/workflows/ci.yml/badge.svg)](https://github.com/shirubaarison/kotonoha/actions/workflows/ci.yml)
 [![Next.js 16](https://img.shields.io/badge/Next.js-16-black)](https://nextjs.org/)
 [![TypeScript](https://img.shields.io/badge/TypeScript-5.8-3178c6)](https://www.typescriptlang.org/)
 [![Gemini API](https://img.shields.io/badge/Gemini-Live%20%26%20TTS-4285F4)](https://ai.google.dev/)
@@ -11,7 +12,7 @@ Active Japanese output studio — real-time voice, LINE chat, roleplay, writing 
 
 </div>
 
-![Kotonoha Studio](docs/screenshots/roleplay.png)
+![Kotonoha Studio Demo](docs/screenshots/demo.gif)
 
 ## Live Demo & AI Credits
 
@@ -23,12 +24,32 @@ Try the hosted app at **[kotonoha-gamma.vercel.app](https://kotonoha-gamma.verce
 
 - **Live Voice** (`/live`) — Hands-free Japanese calls via Gemini Live with character-matched voices and post-call upgrades.
 - **LINE Chat** (`/chat`) — Multi-bubble Japanese texting with `既読` receipts and naturalness coaching.
-- **Roleplay** (`/`) — 14 illustrated everyday scenarios across `ため口`, `丁寧語`, and `敬語` with auto-play partner audio.
+- **Roleplay** (`/roleplay`) — 14 illustrated everyday scenarios across `ため口`, `丁寧語`, and `敬語` with auto-play partner audio.
 - **Practice** (`/practice`) — 3-line diary, register shift, scene description, and 4/3/2 speaking drills.
 - **Japanese Tutor** (`言の葉 先生`) — Streaming SSE Q&A drawer with highlight-to-tutor, furigana examples, and off-topic/injection guardrails.
 - **SRS & Dictionary** (`/review`) — FSRS v6 flashcards with auto-play answer audio, Anki `.tsv` export, and highlight-anywhere JMdict lookup.
 - **Profile & Streaks** (`/profile`) — Study streak heatmap, per-user AI credit metering, Sumi-ink dark theme, and background audio pre-generation toggle.
 - **Reading Blog** (`/blog`) — Public Japanese cultural notes with `{漢字|かんじ}` furigana and TTS.
+
+## Engineering Decisions & Tradeoffs
+
+| Decision | Why | Tradeoff |
+| :--- | :--- | :--- |
+| **Ephemeral Live Tokens + Server Duration Billing** ([ADR-0003](docs/adr/0003-gemini-model-routing-and-ephemeral-live-tokens.md)) | Browser connects directly to Gemini Live WebSockets (`uses: 1`, 5-min TTL, `liveConnectConstraints`) so `GEMINI_API_KEY` never leaves the server and voice barge-in stays low-latency. Upfront `$0.05` reserve + server-measured elapsed duration (`$0.05/min`) + atomic `GETDEL` session nonces eliminate client cost spoofing and replay XP farming. | Duration-based billing approximates token spend rather than exact per-token WebSocket metering, and calls cap at 5 minutes per token. |
+| **Two-Tier Redis → Private R2/S3 TTS Cache** ([ADR-0008](docs/adr/0008-durable-s3-r2-tts-storage-and-activity-voices.md)) | Content-addressed `sha256(text)` audio avoids paying Gemini TTS twice for repeated phrases while keeping buckets strictly private behind authenticated `/api/tts`. | Extra storage/IAM setup (automated via `infra/terraform/s3-tts/`) and a small cache-miss synthesis latency on first play. |
+| **Fail-Closed Redis Rate Limits & Atomic Fallback Spend** ([ADR-0007](docs/adr/0007-per-user-ai-credit-limits-and-tutor-streaming.md)) | Per-user Redis rate limits fail closed (no per-instance `Map` fallback) and DB usage insert failures fall back to an atomic Redis `INCRBY` micro-USD ledger, protecting shared API quota across serverless lambdas. | A Redis outage temporarily blocks rate-limited AI endpoints (`429`) instead of allowing unchecked traffic through. |
+| **FSRS v6 Zero-Token Reviews & Cached Cloze** ([ADR-0005](docs/adr/0005-fsrs-v6-zero-token-flashcards-and-cloze.md)) | Standard 2-turn Q&A flashcard reviews run purely on local FSRS v6 scheduling (`0` LLM tokens); Japanese cloze sentences are generated once and persisted on the card row. | Less dynamic phrasing per review compared to calling an LLM on every card, traded for instant zero-cost reviews. |
+| **Google OAuth-Only & Domain User Sync** ([ADR-0002](docs/adr/0002-better-auth-with-domain-user-sync.md), [ADR-0009](docs/adr/0009-google-oauth-only-and-serverless-deployment.md)) | Eliminates password storage, credential-stuffing, and email-verification infra while keeping Better Auth tables decoupled from Kotonoha's `users` domain table. | Requires a Google account to sign in (the `/blog` reading section remains public without login). |
+
+See [docs/](docs/README.md) for full architecture diagrams, data model, API reference, and all 9 ADRs.
+
+## Limitations
+
+- **Live Voice duration & approximate metering** — Ephemeral Gemini Live sessions cap at 5 minutes per token and are billed server-side by elapsed duration (`$0.05` reserve + `$0.05/min`) rather than exact per-token WebSocket accounting.
+- **Manual credit top-ups** — New accounts start with `$0.50` in AI credits; there is no self-serve Stripe checkout yet (top-ups are granted via `pnpm credits:set`).
+- **Google OAuth only** — Full studio access requires a Google account (only `/` landing and `/blog` are public without signing in).
+- **Redis availability required for AI routes** — Per-user rate limiters fail closed (`429`) if Redis/Upstash is unavailable instead of falling back to per-instance memory.
+- **Browser & language scope** — Built specifically for Japanese output practice; Live Voice and speaking drills require a browser supporting `AudioWorklet` and microphone permissions.
 
 ## Stack
 

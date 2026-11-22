@@ -5,23 +5,33 @@ import { roleplaySessions, users, type UserRow } from "@/db/schema";
 
 let testUser: UserRow;
 
+vi.mock("next/server", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("next/server")>();
+  return { ...actual, after: vi.fn() };
+});
+
 vi.mock("@/lib/auth", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/lib/auth")>();
+  const getFresh = async () => {
+    const [fresh] = await db
+      .select()
+      .from(users)
+      .where(eq(users.id, testUser.id))
+      .limit(1);
+    return fresh;
+  };
   return {
     ...actual,
-    getCurrentUser: async () => {
-      const [fresh] = await db
-        .select()
-        .from(users)
-        .where(eq(users.id, testUser.id))
-        .limit(1);
-      return fresh;
-    },
+    getCurrentUser: getFresh,
+    requireUser: getFresh,
   };
 });
 
-vi.mock("@/lib/gemini", () => ({
-  runRoleplayTurn: vi.fn().mockResolvedValue({
+vi.mock("@/lib/gemini", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/lib/gemini")>();
+  return {
+    ...actual,
+    runRoleplayTurn: vi.fn().mockResolvedValue({
     characterReply: "次の京都行きは16番線から10分後に出ますよ。指定席もまだ空いています。",
     characterReplyFurigana:
       "{次|つぎ}の{京都行|きょうとい}きは16{番線|ばんせん}から10{分後|ふんご}に{出|で}ますよ。",
@@ -55,7 +65,8 @@ vi.mock("@/lib/gemini", () => ({
       },
     ],
   }),
-}));
+  };
+});
 
 import { POST as startSession } from "@/app/api/roleplay/sessions/route";
 import { POST as sendTurn } from "@/app/api/roleplay/turn/route";

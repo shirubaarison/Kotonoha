@@ -1,6 +1,6 @@
 # API Reference
 
-All routes live under `src/app/api/`. Unless marked **Public**, routes require a valid Better Auth session and return `401 Unauthorized` when signed out. All Gemini-backed routes also enforce each user's AI credit cap and return `402 Payment Required` (`code: "CREDIT_LIMIT_EXCEEDED"`) once reached.
+All routes live under `src/app/api/`. Unless marked **Public**, routes require a valid Better Auth session (`401 Unauthorized`), enforce strict per-user row ownership (`eq(table.userId, user.id)`), redact internal error details (`safeErrorMessage`), and enforce fail-closed Redis rate limits (`429 Too Many Requests` + `Retry-After`). All Gemini-backed routes also enforce each user's AI credit cap (`assertUserCreditLimit`, failing closed) and return `402 Payment Required` (`code: "CREDIT_LIMIT_EXCEEDED"`) once reached.
 
 ## Authentication & Profile
 | Method & Path | Auth | Description |
@@ -20,8 +20,8 @@ All routes live under `src/app/api/`. Unless marked **Public**, routes require a
 | `GET / POST /api/sns/sessions` | Required | Lists or starts a LINE-style SNS chat session. |
 | `POST /api/sns/turn` | Required | Sends a LINE message; returns multi-bubble partner replies and bubble-level texting coaching. |
 | `POST /api/sns/review` | Required | Generates an end-of-chat review for a LINE session. |
-| `POST /api/live/token` | Required | Mints a short-lived Gemini Live (`v1alpha`) ephemeral token for direct browser WebSocket audio. |
-| `POST /api/live/finish` | Required | Persists a completed Free Talk / Live transcript and generates post-call native upgrades. |
+| `POST /api/live/token` | Required | Mints a 5-minute Gemini Live (`v1alpha`) ephemeral token (`liveConnectConstraints`), stores a single-use `liveSessionId` in Redis, charges a `$0.05` upfront reserve, and enforces a 3 req / 10 min rate limit. |
+| `POST /api/live/finish` | Required | Atomically consumes `liveSessionId` (`GETDEL`), bills strictly from server elapsed duration (`$0.05/min` delta above reserve, ignoring client usage), uses server-stored scenario metadata, and generates post-call native upgrades. |
 
 ## Writing Drills, Speech & Dictionary
 | Method & Path | Auth | Description |

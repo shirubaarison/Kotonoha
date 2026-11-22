@@ -20,8 +20,9 @@ Sending browser audio through a Node.js relay would add latency and server compl
    - Real-time voice: `gemini-3.8-live` (`v1alpha`).
    - Transcription: `gemini-3.5-transcribe` (`v1beta`).
    - TTS: `gemini-3.8-flash-lite-tts` (`v1beta`).
-2. For `/live`, mint short-lived **ephemeral tokens** server-side in `POST /api/live/token` (using `httpOptions: { apiVersion: "v1alpha" }`) so the browser connects directly to Gemini Live over WebSockets without ever seeing `GEMINI_API_KEY`.
-3. Log every server-side Gemini call's token counts and estimated USD cost to `api_usage_logs` (`src/lib/usage.ts`) so learners can monitor spend in `/profile`.
+2. For `/live`, mint 5-minute **ephemeral tokens** (`newSessionExpireTime`: 60s, `uses: 1`) server-side in `POST /api/live/token` (`v1alpha`) with `liveConnectConstraints` locking the model, voice, audio modality, and server-built `systemInstruction` so the browser connects directly to Gemini Live over WebSockets without ever seeing `GEMINI_API_KEY` or overriding prompts.
+3. Pair each Live token with a single-use server-side `liveSessionId` stored in Redis (consumed atomically via `GETDEL` in `POST /api/live/finish`), charge an upfront `$0.05` reserve on mint, and bill any additional cost strictly from server-measured elapsed duration (`$0.05/min`, capped at 5 min) — never trusting client-reported token counts.
+4. Log every server-side Gemini call's token counts and estimated USD cost to `api_usage_logs` (`src/lib/usage.ts`) so learners can monitor spend in `/profile`.
 
 ## Consequences
 

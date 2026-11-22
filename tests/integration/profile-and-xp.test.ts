@@ -8,16 +8,18 @@ let testUser: UserRow;
 
 vi.mock("@/lib/auth", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/lib/auth")>();
+  const getFresh = async () => {
+    const [fresh] = await db
+      .select()
+      .from(users)
+      .where(eq(users.id, testUser.id))
+      .limit(1);
+    return fresh;
+  };
   return {
     ...actual,
-    getCurrentUser: async () => {
-      const [fresh] = await db
-        .select()
-        .from(users)
-        .where(eq(users.id, testUser.id))
-        .limit(1);
-      return fresh;
-    },
+    getCurrentUser: getFresh,
+    requireUser: getFresh,
   };
 });
 

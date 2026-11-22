@@ -1,3 +1,5 @@
+import crypto from "node:crypto";
+import { Pool } from "pg";
 import { test, expect, type Cookie } from "@playwright/test";
 
 test.describe("Authentication & public routes", () => {
@@ -27,7 +29,7 @@ test.describe("Authentication & public routes", () => {
     // Protected page redirects to /login
     await page.goto("/practice");
     await expect(page).toHaveURL(/\/login\?next=%2Fpractice/);
-    await expect(page.getByRole("button", { name: "ログイン" }).first()).toBeVisible();
+    await expect(page.getByRole("heading", { name: /言の葉/ })).toBeVisible();
 
     // Protected API returns 401
     const apiRes = await request.get("/api/profile");
@@ -106,22 +108,73 @@ test.describe("Authentication & public routes", () => {
 
 test.describe("Kotonoha Studio E2E", () => {
   let sessionCookies: Cookie[] = [];
+  let seededAuthUserId = "";
+  let seededEmail = "";
 
-  test.beforeAll(async ({ browser }) => {
-    const context = await browser.newContext();
-    const page = await context.newPage();
-    const email = `e2e-${Date.now()}-${Math.random().toString(36).slice(2, 8)}@kotonoha.test`;
-    await page.goto("/login");
-    await page.getByRole("button", { name: "新規登録" }).click();
-    await page.locator('input[name="name"]').fill("テスト学習者");
-    await page.locator('input[name="email"]').fill(email);
-    await page.locator('input[name="password"]').fill("KotonohaTest123!");
-    await page.getByRole("button", { name: "アカウントを作成" }).click();
-    await expect(
-      page.getByRole("heading", { name: /実践 — シチュエーション会話/ })
-    ).toBeVisible();
-    sessionCookies = await context.cookies();
-    await context.close();
+  test.beforeAll(async () => {
+    const dbUrl = process.env.DATABASE_URL;
+    const secret =
+      process.env.BETTER_AUTH_SECRET ||
+      process.env.AUTH_SECRET ||
+      "kotonoha-local-dev-secret-change-me-in-production-32chars";
+    if (!dbUrl) {
+      throw new Error("DATABASE_URL is required for authenticated E2E tests");
+    }
+
+    const pool = new Pool({ connectionString: dbUrl });
+    try {
+      seededAuthUserId = `e2e-user-${crypto.randomUUID()}`;
+      seededEmail = `e2e-${Date.now()}-${Math.random().toString(36).slice(2, 8)}@kotonoha.test`;
+      const sessionId = `e2e-sess-${crypto.randomUUID()}`;
+      const rawToken = crypto.randomBytes(24).toString("hex");
+      const now = new Date();
+      const expiresAt = new Date(now.getTime() + 24 * 60 * 60 * 1000);
+
+      await pool.query(
+        `INSERT INTO auth_user (id, name, email, email_verified, created_at, updated_at)
+         VALUES ($1, $2, $3, true, $4, $4)`,
+        [seededAuthUserId, "テスト学習者", seededEmail, now]
+      );
+      await pool.query(
+        `INSERT INTO auth_session (id, token, user_id, expires_at, created_at, updated_at)
+         VALUES ($1, $2, $3, $4, $5, $5)`,
+        [sessionId, rawToken, seededAuthUserId, expiresAt, now]
+      );
+
+      const sig = crypto
+        .createHmac("sha256", secret)
+        .update(rawToken)
+        .digest("base64");
+      const signedValue = encodeURIComponent(`${rawToken}.${sig}`);
+
+      sessionCookies = [
+        {
+          name: "better-auth.session_token",
+          value: signedValue,
+          domain: "127.0.0.1",
+          path: "/",
+          expires: Math.floor(expiresAt.getTime() / 1000),
+          httpOnly: true,
+          secure: false,
+          sameSite: "Lax",
+        },
+      ];
+    } finally {
+      await pool.end();
+    }
+  });
+
+  test.afterAll(async () => {
+    const dbUrl = process.env.DATABASE_URL;
+    if (!dbUrl || !seededAuthUserId) return;
+    const pool = new Pool({ connectionString: dbUrl });
+    try {
+      await pool.query(`DELETE FROM users WHERE auth_user_id = $1`, [seededAuthUserId]);
+      await pool.query(`DELETE FROM auth_session WHERE user_id = $1`, [seededAuthUserId]);
+      await pool.query(`DELETE FROM auth_user WHERE id = $1`, [seededAuthUserId]);
+    } finally {
+      await pool.end();
+    }
   });
 
   test.beforeEach(async ({ context }) => {
@@ -137,6 +190,8 @@ test.describe("Kotonoha Studio E2E", () => {
     await page.goto("/");
     const sidebar = page.getByRole("complementary", { name: "Sidebar" });
     await expect(sidebar.getByText("言の葉")).toBeVisible();
+
+    await sidebar.locator('a[href="/roleplay"]').click();
     await expect(
       page.getByRole("heading", { name: /実践 — シチュエーション会話/ })
     ).toBeVisible();
@@ -189,7 +244,7 @@ test.describe("Kotonoha Studio E2E", () => {
   test("Roleplay studio shows curated scenarios with poster images, no custom creator, and runs a session", async ({
     page,
   }) => {
-    await page.goto("/");
+    await page.goto("/roleplay");
 
     await expect(page.locator("#custom-scenario-input")).toHaveCount(0);
 
@@ -316,7 +371,7 @@ test.describe("Kotonoha Studio E2E", () => {
       (res) =>
         res.url().includes("/api/profile") && res.request().method() === "PATCH"
     );
-    await page.getByRole("button", { name: "English", exact: true }).click();
+    await page.getByRole("main").getByRole("button", { name: "English", exact: true }).click();
     await patchEn;
 
     await expect(
@@ -335,7 +390,7 @@ test.describe("Kotonoha Studio E2E", () => {
       (res) =>
         res.url().includes("/api/profile") && res.request().method() === "PATCH"
     );
-    await page.getByRole("button", { name: "日本語", exact: true }).click();
+    await page.getByRole("main").getByRole("button", { name: "日本語", exact: true }).click();
     await patchJa;
     await expect(
       page.getByRole("heading", { name: /設定・進捗 — プロフィール/ })

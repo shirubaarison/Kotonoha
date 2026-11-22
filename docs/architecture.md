@@ -62,5 +62,6 @@ Each workload uses a dedicated Gemini model via the Interactions API with strict
 
 ### 5. Local & Serverless Infrastructure
 - **PostgreSQL 16 / Neon** — primary relational store with versioned Drizzle SQL migrations (`drizzle/`). Runtime prefers `DATABASE_URL_POOLED` (`max: 5`, `sslmode=verify-full`); `drizzle-kit` uses direct `DATABASE_URL`.
-- **Redis 7 / Upstash REST** — caches TTS audio and JMdict responses and backs fixed-window rate limiters; automatically uses Upstash HTTP REST when `UPSTASH_REDIS_REST_URL`/`TOKEN` are set, falling back to `ioredis` (`REDIS_URL`) locally.
+- **Redis 7 / Upstash REST** — caches TTS audio and JMdict responses, backs **fail-closed** fixed-window rate limiters (no in-memory `Map` fallback), stores single-use Live Voice session nonces (`GETDEL`), and maintains atomic fallback credit-spend counters (`INCRBY` micro-USD); automatically uses Upstash HTTP REST when `UPSTASH_REDIS_REST_URL`/`TOKEN` are set, falling back to `ioredis` (`REDIS_URL`) locally.
 - **Private S3 / Cloudflare R2** (`src/lib/s3.ts`, optional Terraform module in `infra/terraform/s3-tts/`) — durable, content-addressed TTS audio storage served exclusively via authenticated `/api/tts`.
+- **GitHub Actions CI** (`.github/workflows/ci.yml`) — runs on every push/PR to `main` with PostgreSQL 16 + Redis 7 service containers, executing Drizzle migrations, TypeScript typecheck, unit & security regression suites, PostgreSQL/Redis integration tests, production `next build`, and Playwright Chromium E2E tests.
