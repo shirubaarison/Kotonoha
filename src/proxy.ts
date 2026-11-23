@@ -7,7 +7,11 @@ function isPublicPath(pathname: string): boolean {
   if (pathname === "/") return true;
   if (pathname === "/api/auth" || pathname.startsWith("/api/auth/")) return true;
   if (pathname === "/api/dictionary") return true;
-  if (pathname.startsWith("/_next/") || pathname.startsWith("/scenarios/")) {
+  if (
+    pathname.startsWith("/_next/") ||
+    pathname.startsWith("/scenarios/") ||
+    pathname.startsWith("/audio/")
+  ) {
     return true;
   }
   if (
@@ -52,6 +56,6 @@ export function proxy(request: NextRequest) {
 
 export const config = {
   matcher: [
-    "/((?!_next/static|_next/image|favicon.ico|icon.svg|scenarios/).*)",
+    "/((?!_next/static|_next/image|favicon.ico|icon.svg|scenarios/|audio/).*)",
   ],
 };

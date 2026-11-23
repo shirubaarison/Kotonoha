@@ -311,5 +311,19 @@ describe("OWASP Top 10 defensive controls", () => {
       expect(neutralizeFormulaCell("\u00a0+1+1")).toBe("'\u00a0+1+1");
       expect(neutralizeFormulaCell("line1\rline2")).toBe("line1 line2");
     });
+
+    it("loads LiveAudioEngine AudioWorklet from same-origin static script (CSP-safe, no blob: script)", () => {
+      const workletFile = path.join(
+        process.cwd(),
+        "public/audio/live-mic-processor.js"
+      );
+      expect(fs.existsSync(workletFile)).toBe(true);
+      const liveAudioSrc = fs.readFileSync(
+        path.join(process.cwd(), "src/lib/live-audio.ts"),
+        "utf8"
+      );
+      expect(liveAudioSrc).toContain("/audio/live-mic-processor.js");
+      expect(liveAudioSrc).not.toContain("createObjectURL");
+    });
   });
 });

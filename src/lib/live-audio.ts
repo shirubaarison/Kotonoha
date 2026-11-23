@@ -72,36 +72,7 @@ export function computeRmsLevel(samples: Float32Array): number {
   return Math.min(1, rms * 4.5);
 }
 
-const WORKLET_CODE = `
-class LiveMicProcessor extends AudioWorkletProcessor {
-  constructor() {
-    super();
-    this._buffer = [];
-    this._sampleCount = 0;
-    this._targetSamples = Math.max(1024, Math.floor(sampleRate * 0.1));
-  }
-  process(inputs) {
-    const input = inputs[0];
-    if (!input || !input[0]) return true;
-    const channel = input[0];
-    this._buffer.push(new Float32Array(channel));
-    this._sampleCount += channel.length;
-    if (this._sampleCount >= this._targetSamples) {
-      const merged = new Float32Array(this._sampleCount);
-      let offset = 0;
-      for (const chunk of this._buffer) {
-        merged.set(chunk, offset);
-        offset += chunk.length;
-      }
-      this.port.postMessage(merged, [merged.buffer]);
-      this._buffer = [];
-      this._sampleCount = 0;
-    }
-    return true;
-  }
-}
-registerProcessor("live-mic-processor", LiveMicProcessor);
-`;
+const LIVE_MIC_WORKLET_PATH = "/audio/live-mic-processor.js";
 
 export class LiveAudioEngine {
   private micStream: MediaStream | null = null;
@@ -109,7 +80,6 @@ export class LiveAudioEngine {
   private inputSource: MediaStreamAudioSourceNode | null = null;
   private workletNode: AudioWorkletNode | null = null;
   private scriptNode: ScriptProcessorNode | null = null;
-  private workletUrl: string | null = null;
   private muted = false;
 
   private outputCtx: AudioContext | null = null;
@@ -170,9 +140,7 @@ export class LiveAudioEngine {
     };
 
     if (this.inputCtx.audioWorklet) {
-      const blob = new Blob([WORKLET_CODE], { type: "application/javascript" });
-      this.workletUrl = URL.createObjectURL(blob);
-      await this.inputCtx.audioWorklet.addModule(this.workletUrl);
+      await this.inputCtx.audioWorklet.addModule(LIVE_MIC_WORKLET_PATH);
       this.workletNode = new AudioWorkletNode(this.inputCtx, "live-mic-processor");
       this.workletNode.port.onmessage = (event: MessageEvent<Float32Array>) => {
         handleFrame(event.data);
@@ -281,11 +249,6 @@ export class LiveAudioEngine {
     this.workletNode = null;
     this.scriptNode = null;
     this.inputSource = null;
-
-    if (this.workletUrl) {
-      URL.revokeObjectURL(this.workletUrl);
-      this.workletUrl = null;
-    }
 
     if (this.micStream) {
       for (const track of this.micStream.getTracks()) {
